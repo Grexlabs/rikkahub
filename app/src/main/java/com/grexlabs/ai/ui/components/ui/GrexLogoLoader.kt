@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,25 +70,24 @@ fun GrexLogoLoader(
             .semantics { contentDescription = "Loading" }
     ) {
         if (pathLength <= 0f) return@Canvas
-        val scale = this.size.minDimension / 108f
+        val scaleFactor = this.size.minDimension / 108f
         val drawn = (drawFraction * pathLength).coerceAtLeast(0.01f)
-        withTransform({
-            scale(scale, scale, Offset.Zero)
-        }) {
-            drawPath(
-                path = path,
-                color = color.copy(alpha = alpha),
-                style = Stroke(
-                    width = strokeWidth,
-                    cap = Stroke.DefaultCap,
-                    join = Stroke.DefaultJoin,
-                    pathEffect = PathEffect.dashPathEffect(
-                        intervals = floatArrayOf(drawn, pathLength),
-                        phase = 0f,
-                    ),
+        val checkpoint = drawContext.save()
+        drawContext.transform.scale(scaleFactor, scaleFactor, Offset.Zero)
+        drawPath(
+            path = path,
+            color = color.copy(alpha = alpha),
+            style = Stroke(
+                width = strokeWidth,
+                cap = Stroke.DefaultCap,
+                join = Stroke.DefaultJoin,
+                pathEffect = PathEffect.dashPathEffect(
+                    intervals = floatArrayOf(drawn, pathLength),
+                    phase = 0f,
                 ),
-            )
-        }
+            ),
+        )
+        drawContext.restoreToCount(checkpoint)
     }
 }
 
