@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +64,7 @@ import com.grexlabs.ai.data.model.withConversation
 import com.grexlabs.ai.service.ChatError
 import com.grexlabs.ai.ui.components.message.ChatMessage
 import com.grexlabs.ai.ui.components.ui.ErrorCardsDisplay
+import com.grexlabs.ai.ui.components.ui.GrexLogoLoader
 import com.grexlabs.ai.ui.hooks.ImeLazyListAutoScroller
 import com.grexlabs.ai.ui.theme.ChatFontProvider
 import com.grexlabs.ai.utils.plus
@@ -520,8 +520,8 @@ private fun ChatLoadingIndicator(processingStatus: String?, modifier: Modifier =
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ContainedLoadingIndicator(
-            modifier = Modifier.size(28.dp)
+        GrexLogoLoader(
+            modifier = Modifier.size(30.dp)
         )
         AnimatedVisibility(
             visible = processingStatus != null,
