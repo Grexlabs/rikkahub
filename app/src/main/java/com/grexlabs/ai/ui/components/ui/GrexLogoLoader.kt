@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -39,10 +38,10 @@ fun GrexLogoLoader(
     strokeWidth: Float = 7f,
     cycleMs: Int = 1800,
 ) {
-    val path = remember { grexLogoPath() }
-    val pathLength = remember(path) {
+    val unitPath = remember { grexLogoPath() }
+    val unitPathLength = remember(unitPath) {
         val pm = PathMeasure()
-        pm.setPath(path, false)
+        pm.setPath(unitPath, false)
         pm.length
     }
 
@@ -69,33 +68,31 @@ fun GrexLogoLoader(
             .size(size)
             .semantics { contentDescription = "Loading" }
     ) {
-        if (pathLength <= 0f) return@Canvas
+        if (unitPathLength <= 0f) return@Canvas
         val scaleFactor = this.size.minDimension / 108f
-        val drawn = (drawFraction * pathLength).coerceAtLeast(0.01f)
-        val checkpoint = drawContext.save()
-        drawContext.transform.scale(scaleFactor, scaleFactor, Offset.Zero)
+        val totalLength = unitPathLength * scaleFactor
+        val drawn = (drawFraction * totalLength).coerceAtLeast(0.01f)
         drawPath(
-            path = path,
+            path = grexLogoPath(scaleFactor),
             color = color.copy(alpha = alpha),
             style = Stroke(
-                width = strokeWidth,
+                width = strokeWidth * scaleFactor,
                 cap = Stroke.DefaultCap,
                 join = Stroke.DefaultJoin,
                 pathEffect = PathEffect.dashPathEffect(
-                    intervals = floatArrayOf(drawn, pathLength),
+                    intervals = floatArrayOf(drawn, totalLength),
                     phase = 0f,
                 ),
             ),
         )
-        drawContext.restoreToCount(checkpoint)
     }
 }
 
-/** G outline from the launcher icon: M54,20 … Z, scaled 0.55 about the center. */
-private fun grexLogoPath(): Path {
+/** G outline from the launcher icon: M54,20 … Z, scaled 0.55 about the center, then by [canvasScale]. */
+private fun grexLogoPath(canvasScale: Float = 1f): Path {
     val s = 0.55f
-    fun x(v: Float) = 54f + (v - 54f) * s
-    fun y(v: Float) = 54f + (v - 54f) * s
+    fun x(v: Float) = (54f + (v - 54f) * s) * canvasScale
+    fun y(v: Float) = (54f + (v - 54f) * s) * canvasScale
     return Path().apply {
         moveTo(x(54f), y(20f))
         cubicTo(x(35.2f), y(20f), x(20f), y(35.2f), x(20f), y(54f))
