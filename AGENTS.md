@@ -33,6 +33,17 @@ Material 3 look (cards with dividers, plain forms).
 App 有一个 `distribution` 维度的 product flavor：`github`（默认）和 `play`，共用同一个 applicationId。
 渠道差异用 `BuildConfig.IS_PLAY_STORE` 判断（如 Play 版不检查更新、不显示更新提醒）。
 
+### Grexlabs APK 构建约定（用户要求）
+
+当用户要求 "build apk" 时，**只用 GitHub Actions 构建**，不要在本地跑 Gradle，也不要启动其他构建方式：
+
+1. 提交并推送 `master` 到 fork `Grexlabs/rikkahub`（token 在 `~/.secrets/gh_token`，勿回显）。
+2. 触发构建：`POST /repos/Grexlabs/rikkahub/actions/workflows/daily-build.yml/dispatches`，body `{"ref":"master"}`。
+3. 轮询 `GET /repos/Grexlabs/rikkahub/actions/runs` 直到 `completed`，失败则拉 job logs 排查。
+4. 下载 artifact `grexlabs-apk`（arm64 / universal / x86_64 APK），解压存到 `/storage/emulated/0/Download/`。
+
+只有在 GitHub Actions 不可用时才考虑其他构建方式。
+
 ## Module Structure
 
 - **app**: Main application module with UI, ViewModels, and core logic
