@@ -70,15 +70,20 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
       - name: Prepare build files
+        env:
+          HAS_SIGNING: ${{ secrets.KEY_BASE64 != '' }}
+          HAS_GMS: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
         run: |
-          # 解码base64编码的keystore文件
-          echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
+          # 解码base64编码的keystore文件（没有 secrets 时构建回退到 debug 签名）
+          if [ "$HAS_SIGNING" = "true" ]; then
+            echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
+            echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
+          fi
 
-          # 写入签名配置到local.properties
-          echo "${{ secrets.SIGNING_CONFIG }}" > local.properties
-
-          # 写入Google Services配置
-          echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          # Google Services 配置（缺失时保留仓库内的占位文件，fork 无 secrets 也能出包）
+          if [ "$HAS_GMS" = "true" ]; then
+            echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > app/google-services.json
+          fi
 
       # 两个渠道必须分开跑：splits.abi 按命令里是否含 bundle 任务决定是否拆分，
       # 放在同一条命令里 APK 就不会按 ABI 拆分了
