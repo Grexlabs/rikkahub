@@ -1,17 +1,17 @@
 <div align="center">
   <img src="docs/icon.png" alt="App 图标" width="100" />
-  <h1>RikkaHub</h1>
+  <h1>Grexlabs</h1>
 
 一个原生Android LLM 聊天客户端，支持切换不同的供应商进行聊天 🤖💬
 
 [English](README.md) | [繁體中文](README_ZH_TW.md) | 简体中文
 
-点击链接加入群聊 👉 [【RikkaHub】](https://qm.qq.com/q/I8MSU0FkOu)
+点击链接加入群聊 👉 [【Grexlabs】](https://qm.qq.com/q/I8MSU0FkOu)
 
 </div>
 
 <div align="center">
-  <img src="docs/img/poster.png" alt="RikkaHub" width="800" />
+  <img src="docs/img/poster.png" alt="Grexlabs" width="800" />
 </div>
 
 
@@ -19,10 +19,10 @@
 
 🔗 [前往官网下载](https://rikka-ai.com/download)（推荐）
 
-🔗 [前往 Google Play 下载](https://play.google.com/store/apps/details?id=me.rerere.rikkahub)
+🔗 [前往 Google Play 下载](https://play.google.com/store/apps/details?id=com.grexlabs.ai)
 
 > [!WARNING]
-> RikkaHub 存在许多 fork 版本，fork 版本出现问题与 RikkaHub 无关，请谨慎使用 fork 版本，避免隐私泄露或者过度索要权限问题。
+> Grexlabs 存在许多 fork 版本，fork 版本出现问题与 Grexlabs 无关，请谨慎使用 fork 版本，避免隐私泄露或者过度索要权限问题。
 
 ## 💖 赞助商
 

@@ -10,7 +10,7 @@ const SAMPLE = `<?xml version='1.0' encoding='UTF-8'?>
 <resources>
     <!-- <string name="commented">x</string> -->
     <string name="a">A &amp; B</string>
-    <string name="b" translatable="false">RikkaHub</string>
+    <string name="b" translatable="false">Grexlabs</string>
     <string-array name="arr">
         <item>one</item>
     </string-array>
@@ -30,7 +30,7 @@ describe("StringsFile", () => {
     const file = sample();
     expect([...file.entries()]).toEqual([
       ["a", "A &amp; B"],
-      ["b", "RikkaHub"],
+      ["b", "Grexlabs"],
       ["empty", ""],
       ["c", "Don\\'t"],
     ]);
@@ -52,7 +52,7 @@ describe("StringsFile", () => {
 <resources>
     <!-- <string name="commented">x</string> -->
     <string name="a">Changed</string>
-    <string name="b" translatable="false">RikkaHub</string>
+    <string name="b" translatable="false">Grexlabs</string>
     <string-array name="arr">
         <item>one</item>
     </string-array>

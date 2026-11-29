@@ -21,7 +21,7 @@ import java.util.UUID;
  * <p>
  * NOTE: The terminal session may outlive the EmulatorView, so be careful with callbacks!
  * <p>
- * Modified by RikkaHub: the local pty subprocess was moved into {@link LocalPtyTransport} so that a session can also
+ * Modified by Grexlabs: the local pty subprocess was moved into {@link LocalPtyTransport} so that a session can also
  * run on a remote shell, and the process is started on a background thread.
  */
 public final class TerminalSession extends TerminalOutput {

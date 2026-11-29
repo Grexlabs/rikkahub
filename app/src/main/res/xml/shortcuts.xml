@@ -8,8 +8,8 @@
         android:shortcutLongLabel="@string/shortcut_take_picture">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetClass="me.rerere.rikkahub.ui.activity.ShortcutHandlerActivity"
-            android:data="rikkahub://shortcut" />
+            android:targetClass="com.grexlabs.ai.ui.activity.ShortcutHandlerActivity"
+            android:data="grexlabs://shortcut" />
         <categories android:name="android.shortcut.conversation" />
     </shortcut>
     <shortcut
@@ -19,8 +19,8 @@
         android:shortcutShortLabel="@string/translator_page_title"
         android:shortcutLongLabel="@string/translator_page_title">
         <intent
-            android:action="me.rerere.rikkahub.action.TRANSLATE"
-            android:targetClass="me.rerere.rikkahub.RouteActivity" />
+            android:action="com.grexlabs.ai.action.TRANSLATE"
+            android:targetClass="com.grexlabs.ai.RouteActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="media_creation"
@@ -29,7 +29,7 @@
         android:shortcutShortLabel="@string/shortcut_media_creation"
         android:shortcutLongLabel="@string/shortcut_media_creation">
         <intent
-            android:action="me.rerere.rikkahub.action.MEDIA_CREATION"
-            android:targetClass="me.rerere.rikkahub.RouteActivity" />
+            android:action="com.grexlabs.ai.action.MEDIA_CREATION"
+            android:targetClass="com.grexlabs.ai.RouteActivity" />
     </shortcut>
 </shortcuts>

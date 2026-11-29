@@ -34,7 +34,7 @@ val buildWebUi = tasks.register<Exec>("buildWebUi") {
 }
 
 android {
-    namespace = "me.rerere.rikkahub.web"
+    namespace = "com.grexlabs.ai.web"
 
     defaultConfig {
         minSdk = 24

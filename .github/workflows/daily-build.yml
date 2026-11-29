@@ -80,6 +80,9 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
       - name: Prepare build files
+        env:
+          HAS_SIGNING: ${{ secrets.KEY_BASE64 != '' }}
+        if: env.HAS_SIGNING == 'true'
         run: |
           # 解码base64编码的keystore文件
           echo "${{ secrets.KEY_BASE64 }}" | base64 -d > app/app.key
@@ -95,10 +98,19 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleGithubRelease
 
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: grexlabs-apk
+          path: app/build/outputs/apk/github/release/*.apk
+          if-no-files-found: error
+
       # 把 APK 直接发布为 Prerelease，用户点链接即可下载单个 apk，无需登录、无需解压
       - name: Publish nightly prerelease
         uses: softprops/action-gh-release@v2
-        if: success()
+        env:
+          HAS_SIGNING: ${{ secrets.KEY_BASE64 != '' }}
+        if: ${{ success() && env.HAS_SIGNING == 'true' }}
         with:
           tag_name: nightly            # 固定 tag，每晚覆盖同一个「最新每日构建」
           name: Nightly Build

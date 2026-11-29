@@ -15,7 +15,7 @@ plugins {
 }
 
 android {
-    namespace = "me.rerere.rikkahub"
+    namespace = "com.grexlabs.ai"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -23,7 +23,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "me.rerere.rikkahub"
+        applicationId = "com.grexlabs.ai"
         minSdk = 26
         targetSdk = 37
         versionCode = 198
@@ -48,6 +48,7 @@ android {
         }
     }
 
+    var releaseStoreConfigured = false
     signingConfigs {
         create("release") {
             val localProperties = Properties()
@@ -68,6 +69,7 @@ android {
                     storePassword = storePasswordValue
                     keyAlias = keyAliasValue
                     keyPassword = keyPasswordValue
+                    releaseStoreConfigured = true
                 }
             }
         }
@@ -75,7 +77,10 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Fall back to the debug keystore when no release keystore is configured
+            // (e.g. CI without signing secrets) so release APKs still build and install.
+            signingConfig = if (releaseStoreConfigured) signingConfigs.getByName("release")
+            else signingConfigs.getByName("debug")
             optimization {
                 enable = true
             }

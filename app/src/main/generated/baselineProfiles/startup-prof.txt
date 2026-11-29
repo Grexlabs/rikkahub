@@ -51376,7 +51376,7 @@ SPLme/rerere/rikkahub/data/remote/RemoteFileStore$1;-><init>()V
 Lme/rerere/rikkahub/data/remote/RemoteFileStore$Companion;
 SPLme/rerere/rikkahub/data/remote/RemoteFileStore$Companion;-><init>()V
 SPLme/rerere/rikkahub/data/remote/RemoteFileStore$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-Lme/rerere/rikkahub/data/remote/RikkaHubAPI;
+Lme/rerere/rikkahub/data/remote/GrexlabsAPI;
 Lme/rerere/rikkahub/data/remote/SettingsProxyAuthenticator;
 SPLme/rerere/rikkahub/data/remote/SettingsProxyAuthenticator;-><clinit>()V
 SPLme/rerere/rikkahub/data/remote/SettingsProxyAuthenticator;-><init>(Lme/rerere/rikkahub/data/datastore/SettingsStore;)V
@@ -55469,11 +55469,11 @@ Lme/rerere/search/SearchServiceOptions$PerplexityOptions$$serializer;
 SPLme/rerere/search/SearchServiceOptions$PerplexityOptions$$serializer;-><clinit>()V
 SPLme/rerere/search/SearchServiceOptions$PerplexityOptions$$serializer;-><init>()V
 SPLme/rerere/search/SearchServiceOptions$PerplexityOptions$$serializer;->getDescriptor()Lkotlinx/serialization/descriptors/SerialDescriptor;
-Lme/rerere/search/SearchServiceOptions$RikkaHubOptions;
-Lme/rerere/search/SearchServiceOptions$RikkaHubOptions$$serializer;
-SPLme/rerere/search/SearchServiceOptions$RikkaHubOptions$$serializer;-><clinit>()V
-SPLme/rerere/search/SearchServiceOptions$RikkaHubOptions$$serializer;-><init>()V
-SPLme/rerere/search/SearchServiceOptions$RikkaHubOptions$$serializer;->getDescriptor()Lkotlinx/serialization/descriptors/SerialDescriptor;
+Lme/rerere/search/SearchServiceOptions$GrexlabsOptions;
+Lme/rerere/search/SearchServiceOptions$GrexlabsOptions$$serializer;
+SPLme/rerere/search/SearchServiceOptions$GrexlabsOptions$$serializer;-><clinit>()V
+SPLme/rerere/search/SearchServiceOptions$GrexlabsOptions$$serializer;-><init>()V
+SPLme/rerere/search/SearchServiceOptions$GrexlabsOptions$$serializer;->getDescriptor()Lkotlinx/serialization/descriptors/SerialDescriptor;
 Lme/rerere/search/SearchServiceOptions$SearXNGOptions;
 Lme/rerere/search/SearchServiceOptions$SearXNGOptions$$serializer;
 SPLme/rerere/search/SearchServiceOptions$SearXNGOptions$$serializer;-><clinit>()V
