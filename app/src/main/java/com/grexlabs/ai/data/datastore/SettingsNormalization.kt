@@ -1,5 +1,7 @@
 package com.grexlabs.ai.data.datastore
 
+import kotlin.uuid.Uuid
+
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
     withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
@@ -54,8 +56,14 @@ internal fun Settings.withoutInvalidReferences(): Settings {
     val validLorebookIds = settings.lorebooks.map { it.id }.toSet()
     val validQuickMessageIds = settings.quickMessages.map { it.id }.toSet()
     val validModelIds by lazy { settings.providers.flatMap { it.models }.mapTo(HashSet()) { it.id } }
+    // 选中的模型不存在时（从没选过、或提供商被删）回落到内置 Kilo 免费模型，保证开箱可用
+    fun resolveModelId(current: Uuid, fallback: Uuid): Uuid =
+        current.takeIf { it in validModelIds } ?: fallback.takeIf { it in validModelIds } ?: current
     val asrProviders = settings.asrProviders.distinctBy { it.id }
     return settings.copy(
+        chatModelId = resolveModelId(settings.chatModelId, KILO_AUTO_FREE_MODEL_ID),
+        fastModelId = resolveModelId(settings.fastModelId, KILO_AUTO_FREE_MODEL_ID),
+        ocrModelId = resolveModelId(settings.ocrModelId, KILO_OCR_MODEL_ID),
         // 选中的助手被删除后改选第一个，避免直接读 assistantId 的地方拿到失效的 ID
         assistantId = settings.assistantId
             .takeIf { id -> settings.assistants.any { it.id == id } }

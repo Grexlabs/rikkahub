@@ -8,6 +8,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import me.rerere.ai.provider.Modality
+import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.QuotaQuery
 import com.grexlabs.ai.R
@@ -19,7 +22,119 @@ val DEFAULT_AUTO_MODEL_ID = Uuid.parse("b7055fb4-39f9-4042-a88a-0d80ed76cf08")
 /** 内置 DeepSeek 提供商，快速入门页的迁移流程会直接跳到它 */
 val DEEPSEEK_PROVIDER_ID = Uuid.parse("f099ad5b-ef03-446d-8e78-7e36787f780b")
 
+/** Kilo AI Gateway 内置提供商：免费模型匿名可用，无需注册和 API Key */
+val KILO_PROVIDER_ID = Uuid.parse("8d275bfe-9068-48b2-af5e-bbb0bf39ac54")
+
+/** 默认聊天/快速模型：自动路由到当前可用的免费模型 */
+val KILO_AUTO_FREE_MODEL_ID = Uuid.parse("f0c07003-e77d-40ed-9302-214ae9900139")
+
+/** 强大的免费视觉模型，用于 OCR */
+val KILO_OCR_MODEL_ID = Uuid.parse("a7e46233-c613-4944-a452-d8291d4503c6")
+
+/** Kilo 网关的免费模型（全部实测匿名可用：聊天、流式、工具、视觉） */
+private val KILO_FREE_MODELS = listOf(
+    Model(
+        modelId = "kilo-auto/free",
+        displayName = "Auto Free",
+        id = KILO_AUTO_FREE_MODEL_ID,
+        inputModalities = listOf(Modality.TEXT),
+        abilities = listOf(ModelAbility.TOOL, ModelAbility.REASONING),
+        contextLength = 256_000,
+    ),
+    Model(
+        modelId = "nvidia/nemotron-3-ultra-550b-a55b:free",
+        displayName = "Nemotron 3 Ultra 550B",
+        id = Uuid.parse("6a3d37c0-131a-4a98-9008-01df546819f1"),
+        abilities = listOf(ModelAbility.TOOL, ModelAbility.REASONING),
+        contextLength = 1_000_000,
+    ),
+    Model(
+        modelId = "nvidia/nemotron-3.5-super-vl:free",
+        displayName = "Nemotron 3.5 Super VL",
+        id = KILO_OCR_MODEL_ID,
+        inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
+        abilities = listOf(ModelAbility.TOOL, ModelAbility.REASONING),
+        contextLength = 1_000_000,
+    ),
+    Model(
+        modelId = "nvidia/nemotron-3.5-lightning:free",
+        displayName = "Nemotron 3.5 Lightning",
+        id = Uuid.parse("8638ccb8-94d6-44bf-b2fc-779e742e3a12"),
+        abilities = listOf(ModelAbility.TOOL),
+        contextLength = 1_000_000,
+    ),
+    Model(
+        modelId = "reflection/beam-free",
+        displayName = "Reflection Beam",
+        id = Uuid.parse("8bcfc0a3-dcb4-4594-9d36-6cf66bd920c4"),
+        abilities = listOf(ModelAbility.TOOL),
+        contextLength = 1_048_576,
+    ),
+    Model(
+        modelId = "openrouter/free",
+        displayName = "OpenRouter Free",
+        id = Uuid.parse("75f9dc44-0c35-40c2-a3ee-e16d8d26173b"),
+        inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
+        abilities = listOf(ModelAbility.TOOL),
+        contextLength = 200_000,
+    ),
+    Model(
+        modelId = "particle-ai/particle-1:free",
+        displayName = "Particle-1",
+        id = Uuid.parse("4518e028-d85e-42ca-add6-d50e4b6e3d78"),
+        inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
+        abilities = listOf(ModelAbility.TOOL),
+        contextLength = 1_048_576,
+    ),
+    Model(
+        modelId = "recursive/flint-v1.0:free",
+        displayName = "Recursive Flint",
+        id = Uuid.parse("05282e8d-47e2-4dfd-acb5-e30c9ba53e26"),
+        abilities = listOf(ModelAbility.TOOL),
+        contextLength = 262_144,
+    ),
+    Model(
+        modelId = "baidu/ernie-5.5-flash-preview:free",
+        displayName = "ERNIE 5.5 Flash",
+        id = Uuid.parse("632701d0-9cce-43ac-8249-b7aedece9d2d"),
+        contextLength = 1_024_000,
+    ),
+)
+
 val DEFAULT_PROVIDERS = listOf(
+    ProviderSetting.OpenAI(
+        id = KILO_PROVIDER_ID,
+        name = "Kilo Gateway",
+        baseUrl = "https://ai-gateway.kilo.ai/api/v1",
+        apiKey = "anonymous",
+        enabled = true,
+        builtIn = true,
+        models = KILO_FREE_MODELS,
+        description = {
+            Text(
+                text = buildAnnotatedString {
+                    append("Kilo AI Gateway serves free models anonymously - no account, no API key. Free models are rate-limited to 200 requests/hour per IP.")
+                    appendLine()
+                    append("Docs: ")
+                    withLink(LinkAnnotation.Url("https://kilo.ai/docs/gateway")) {
+                        withStyle(SpanStyle(MaterialTheme.colorScheme.primary)) {
+                            append("https://kilo.ai/docs/gateway")
+                        }
+                    }
+                    appendLine()
+                    append("Free model catalog: ")
+                    withLink(LinkAnnotation.Url("https://ai-gateway.kilo.ai/api/v1/models")) {
+                        withStyle(SpanStyle(MaterialTheme.colorScheme.primary)) {
+                            append("ai-gateway.kilo.ai/api/v1/models")
+                        }
+                    }
+                }
+            )
+        },
+        shortDescription = {
+            Text(text = "Free models, anonymous - no API key needed")
+        },
+    ),
     ProviderSetting.OpenAI(
         id = Uuid.parse("1eeea727-9ee5-4cae-93e6-6fb01a4d051e"),
         name = "OpenAI",

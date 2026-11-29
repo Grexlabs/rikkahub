@@ -185,11 +185,10 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
 /**
  * key 不存在时各字段的取值。
  *
- * 和 [Settings] 构造函数的默认值只有一处不同，沿用的是一直以来的读取行为：没选过的模型指向内置的自动模型。
+ * 聊天/快速/OCR 模型跟随 [Settings] 构造默认值指向内置 Kilo 免费模型（开箱即用），
+ * 只有翻译模型保留历史行为：没选过时指向内置的自动模型。
  */
 private val MISSING_KEY_DEFAULTS = Settings(
-    chatModelId = DEFAULT_AUTO_MODEL_ID,
-    fastModelId = DEFAULT_AUTO_MODEL_ID,
     translateModeId = DEFAULT_AUTO_MODEL_ID,
 )
 
