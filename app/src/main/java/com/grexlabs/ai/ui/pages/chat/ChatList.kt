@@ -1,6 +1,7 @@
 package com.grexlabs.ai.ui.pages.chat
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,11 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,9 +50,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalScrollCaptureInProgress
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -56,6 +63,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
+import me.rerere.hugeicons.HugeIcons
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.getAssistantById
 import com.grexlabs.ai.data.model.Conversation
@@ -65,6 +73,7 @@ import com.grexlabs.ai.service.ChatError
 import com.grexlabs.ai.ui.components.message.ChatMessage
 import com.grexlabs.ai.ui.components.ui.ErrorCardsDisplay
 import com.grexlabs.ai.ui.components.ui.GrexLogoLoader
+import com.grexlabs.ai.ui.components.ui.Greeting
 import com.grexlabs.ai.ui.hooks.ImeLazyListAutoScroller
 import com.grexlabs.ai.ui.theme.ChatFontProvider
 import com.grexlabs.ai.utils.plus
@@ -492,6 +501,14 @@ private fun ChatListNormal(
 
             val captureProgress = LocalScrollCaptureInProgress.current
 
+            // 空状态：问候语 + 建议芯片（居中）
+            if (!loading && conversation.messageNodes.isEmpty() && !captureProgress) {
+                ChatEmptyState(
+                    onClickSuggestion = onClickSuggestion,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
             // 消息快速跳转
             MessageJumper(
                 show = isRecentScroll && !state.isScrollInProgress && settings.displaySetting.showMessageJumper && !captureProgress,
@@ -531,6 +548,78 @@ private fun ChatLoadingIndicator(processingStatus: String?, modifier: Modifier =
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+// 空会话首页：动态问候语 + 2x2 建议芯片（点击填入输入框）
+@Composable
+private fun ChatEmptyState(
+    onClickSuggestion: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val suggestions = remember {
+        listOf(
+            Triple(HugeIcons.Image01, "Create image", "Create an image of "),
+            Triple(HugeIcons.Idea, "Brainstorm", "Brainstorm ideas for "),
+            Triple(HugeIcons.Code, "Code", "Write code for "),
+            Triple(HugeIcons.PencilEdit01, "Write", "Write a "),
+        )
+    }
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Greeting(
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 26.sp,
+            ),
+        )
+        Spacer(Modifier.height(20.dp))
+        Column(
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            suggestions.chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEach { (icon, label, prompt) ->
+                        Surface(
+                            onClick = { onClickSuggestion(prompt) },
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    text = label,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

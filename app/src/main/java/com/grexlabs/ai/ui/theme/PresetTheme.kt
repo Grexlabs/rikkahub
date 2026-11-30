@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import com.grexlabs.ai.ui.theme.presets.AutumnThemePreset
 import com.grexlabs.ai.ui.theme.presets.BlackThemePreset
 import com.grexlabs.ai.ui.theme.presets.ClaudeThemePreset
+import com.grexlabs.ai.ui.theme.presets.GenericalThemePreset
 import com.grexlabs.ai.ui.theme.presets.MinimalThemePreset
 import com.grexlabs.ai.ui.theme.presets.OceanThemePreset
 import com.grexlabs.ai.ui.theme.presets.SakuraThemePreset
@@ -23,6 +24,7 @@ data class PresetTheme(
 
 val PresetThemes by lazy {
     listOf(
+        GenericalThemePreset,
         SakuraThemePreset,
         OceanThemePreset,
         SpringThemePreset,

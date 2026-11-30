@@ -62,6 +62,7 @@ import com.grexlabs.ai.ui.components.ui.ConnectedChoiceButtons
 import com.grexlabs.ai.ui.components.ui.switchItem
 import com.grexlabs.ai.ui.context.LocalToaster
 import com.grexlabs.ai.ui.theme.CustomColors
+import com.grexlabs.ai.ui.theme.PlusJakartaSans
 import com.grexlabs.ai.ui.theme.rememberChatFontFamily
 import com.grexlabs.ai.utils.plus
 import org.koin.androidx.compose.koinViewModel
@@ -399,7 +400,7 @@ private fun ChatFontFamily.labelUI(): String = when (this) {
 }
 
 private fun ChatFontFamily.toFontFamilyUI(customFontFamily: FontFamily): FontFamily = when (this) {
-    ChatFontFamily.DEFAULT -> FontFamily.Default
+    ChatFontFamily.DEFAULT -> PlusJakartaSans
     ChatFontFamily.SERIF -> FontFamily.Serif
     ChatFontFamily.MONOSPACE -> FontFamily.Monospace
     ChatFontFamily.CUSTOM -> customFontFamily

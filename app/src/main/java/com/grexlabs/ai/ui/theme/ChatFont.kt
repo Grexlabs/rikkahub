@@ -38,10 +38,10 @@ fun rememberChatFontFamily(displaySetting: DisplaySetting): FontFamily {
 }
 
 fun DisplaySetting.resolveChatFontFamily(context: Context): FontFamily = when (chatFontFamily) {
-    ChatFontFamily.DEFAULT -> FontFamily.Default
+    ChatFontFamily.DEFAULT -> PlusJakartaSans
     ChatFontFamily.SERIF -> FontFamily.Serif
     ChatFontFamily.MONOSPACE -> FontFamily.Monospace
-    ChatFontFamily.CUSTOM -> loadCustomFontFamily(context, chatCustomFontPath) ?: FontFamily.Default
+    ChatFontFamily.CUSTOM -> loadCustomFontFamily(context, chatCustomFontPath) ?: PlusJakartaSans
 }
 
 private fun loadCustomFontFamily(context: Context, relativePath: String): FontFamily? {
