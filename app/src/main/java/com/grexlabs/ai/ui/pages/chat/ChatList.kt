@@ -64,6 +64,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Code
+import me.rerere.hugeicons.stroke.Idea
+import me.rerere.hugeicons.stroke.Image01
+import me.rerere.hugeicons.stroke.PencilEdit01
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.getAssistantById
 import com.grexlabs.ai.data.model.Conversation
