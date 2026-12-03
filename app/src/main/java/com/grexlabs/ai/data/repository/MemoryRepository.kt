@@ -179,4 +179,57 @@ private fun String.replaceAt(index: Int, length: Int, replacement: String): Stri
         }
     }
     return substring(0, start) + replacement + substring(end)
+
+    // ---- lastchat UI compatibility shims (TODO(memory-port): port entity-based memory) ----
+    fun getMemoriesOfAssistantFlow(assistantId: String): kotlinx.coroutines.flow.Flow<List<com.grexlabs.ai.data.model.AssistantMemory>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+
+    fun getCombinedMemoriesFlow(assistantId: String): kotlinx.coroutines.flow.Flow<List<com.grexlabs.ai.data.model.AssistantMemory>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+
+    fun getAverageMemoryLength(assistantId: String): kotlinx.coroutines.flow.Flow<Int> =
+        kotlinx.coroutines.flow.flowOf(0)
+
+    suspend fun getMemoriesOfAssistant(assistantId: String): List<com.grexlabs.ai.data.model.AssistantMemory> = emptyList()
+
+    suspend fun getMemoryCountOfAssistant(assistantId: String): Int = 0
+
+    suspend fun getMemoryById(id: Int): com.grexlabs.ai.data.model.AssistantMemory? = null
+
+    suspend fun getCombinedMemoriesOfAssistant(assistantId: String): List<com.grexlabs.ai.data.model.AssistantMemory> = emptyList()
+
+    suspend fun getEpisodeEntitiesOfAssistant(assistantId: String): List<Any> = emptyList()
+
+    suspend fun addMemory(assistantId: String, content: String): com.grexlabs.ai.data.model.AssistantMemory =
+        com.grexlabs.ai.data.model.AssistantMemory(id = 0, content = content)
+
+    suspend fun updateContent(id: Int, content: String): com.grexlabs.ai.data.model.AssistantMemory =
+        com.grexlabs.ai.data.model.AssistantMemory(id = id, content = content)
+
+    suspend fun updateEpisodeContent(id: Int, content: String): com.grexlabs.ai.data.model.AssistantMemory =
+        com.grexlabs.ai.data.model.AssistantMemory(id = id, content = content)
+
+    suspend fun deleteMemory(id: Int) {}
+
+    suspend fun deleteEpisode(id: Int) {}
+
+    suspend fun deleteMemoriesOfAssistant(assistantId: String) {}
+
+    suspend fun retrieveRelevantMemoriesWithScores(
+        assistantId: String,
+        query: String,
+        limit: Int = 5,
+        similarityThreshold: Float = 0.5f,
+    ): List<Pair<com.grexlabs.ai.data.model.AssistantMemory, Float>> = emptyList()
+
+    suspend fun retrieveRelevantMemories(
+        assistantId: String,
+        query: String,
+        limit: Int = 5,
+        similarityThreshold: Float = 0.5f,
+    ): List<com.grexlabs.ai.data.model.AssistantMemory> = emptyList()
+
+    suspend fun regenerateEmbeddings(assistantId: String) {}
+
+    suspend fun embedMissingMemories(assistantId: String): Pair<Int, Int> = 0 to 0
 }

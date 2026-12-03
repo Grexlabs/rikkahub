@@ -594,4 +594,17 @@ class WorkspaceRepository(
         private const val TAG = "WorkspaceRepository"
         private const val MAX_PREVIEW_BYTES = 512L * 1024
     }
+
+    // ---- lastchat UI compatibility shims ----
+    suspend fun findByNameOrCreateDefault(): WorkspaceEntity? {
+        val first = try {
+            kotlinx.coroutines.flow.first(dao.listFlow()).firstOrNull()
+        } catch (e: Exception) { null }
+        return first ?: create("default")
+    }
+
+    suspend fun isPythonInstalled(id: String): Boolean {
+        // TODO: real rootfs python probe
+        return false
+    }
 }
