@@ -68,14 +68,11 @@ import kotlin.uuid.Uuid
 
 /**
  * Toast types with associated colors and icons
+ *
+ * Shared with the `ui` module toaster so ported lastchat callers can pass
+ * `me.rerere.ui.toast.ToastType` directly.
  */
-enum class ToastType {
-    Normal,
-    Success,
-    Info,
-    Warning,
-    Error
-}
+typealias ToastType = me.rerere.ui.toast.ToastType
 
 data class ToastAction(
     val label: String,

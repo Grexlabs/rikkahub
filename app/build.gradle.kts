@@ -134,6 +134,7 @@ android {
     }
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
+        compilerOptions.optIn.add("kotlin.ExperimentalStdlibApi")
         compilerOptions.optIn.add("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
         compilerOptions.optIn.add("androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi")
         compilerOptions.optIn.add("androidx.compose.animation.ExperimentalAnimationApi")
@@ -334,6 +335,7 @@ dependencies {
 
     // icons
     implementation(libs.huge.icons)
+    implementation(libs.androidx.material.icons.extended)
 
     // image viewer
     implementation(libs.image.viewer)
