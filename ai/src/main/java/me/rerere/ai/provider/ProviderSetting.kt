@@ -65,6 +65,7 @@ sealed class ProviderProxy {
     ) : ProviderProxy()
 }
 
+@Serializable
 sealed class ProviderSetting {
     abstract val id: Uuid
     abstract val enabled: Boolean
@@ -596,6 +597,7 @@ sealed class ProviderSetting {
         override var thinkingBudget: Int? = null,
         override var apiKey: String = "",
         override var baseUrl: String = "",
+        override val quotaQuery: QuotaQuery = QuotaQuery(),
     ) : ApiKey() {
         override fun withQuotaQuery(query: QuotaQuery): ApiKey = copy(quotaQuery = query)
 

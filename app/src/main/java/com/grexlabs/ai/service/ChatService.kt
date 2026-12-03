@@ -218,6 +218,53 @@ class ChatService(
     val generationDoneFlow: SharedFlow<Uuid> = _generationDoneFlow.asSharedFlow()
 
     fun cleanup() = runCatching { sessionManager.cleanup() }
+    // ---- lastchat UI compatibility shims (TODO(memory-port): real impl) ----
+    val errorFlow: kotlinx.coroutines.flow.Flow<List<ChatError>> = _errors.asStateFlow()
+
+    val resumingConversationIds: kotlinx.coroutines.flow.StateFlow<Set<Uuid>> =
+        kotlinx.coroutines.flow.MutableStateFlow(emptySet())
+
+    val recentlyRestoredIds: kotlinx.coroutines.flow.StateFlow<Set<Uuid>> =
+        kotlinx.coroutines.flow.MutableStateFlow(emptySet())
+
+    val contextManagementActivity: kotlinx.coroutines.flow.StateFlow<String?> =
+        kotlinx.coroutines.flow.MutableStateFlow(null)
+
+    fun contextUsage(conversationId: Uuid): kotlinx.coroutines.flow.Flow<Int> =
+        kotlinx.coroutines.flow.flowOf(0)
+
+    fun getConversationPersistenceModeFlow(): kotlinx.coroutines.flow.Flow<String> =
+        kotlinx.coroutines.flow.flowOf("persist")
+
+    suspend fun ensureConversationPersistenceMode(conversationId: Uuid, mode: String) {}
+
+    suspend fun saveConversation(conversation: Conversation) {
+        conversationRepo.updateConversation(conversation)
+    }
+
+    suspend fun createConversation(
+        assistantId: Uuid,
+        title: String = "",
+        messageNodes: List<MessageNode> = emptyList(),
+    ): Conversation {
+        val c = Conversation(assistantId = assistantId, title = title, messageNodes = messageNodes)
+        conversationRepo.insertConversation(c)
+        return c
+    }
+
+    suspend fun persistTemporaryConversation(conversation: Conversation) = saveConversation(conversation)
+
+    suspend fun undoDeleteConversation(conversation: Conversation) = saveConversation(conversation)
+
+    suspend fun tombstoneConversation(conversationId: Uuid) {
+        conversationRepo.getConversationById(conversationId)?.let { conversationRepo.deleteConversation(it) }
+    }
+
+    suspend fun summarizeAndRefresh(conversationId: Uuid) {}
+
+    suspend fun getCombinedMemoriesFlow(assistantId: String): kotlinx.coroutines.flow.Flow<List<com.grexlabs.ai.data.model.AssistantMemory>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+
 
     init {
         appScope.launch {
