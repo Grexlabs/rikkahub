@@ -342,7 +342,10 @@ dependencies {
     // https://github.com/re-ovo/bettertext
     implementation(platform(libs.bettertext.bom))
     implementation(libs.bettertext.text)
-    implementation(libs.bettertext.markdown)
+    implementation(libs.bettertext.markdown) {
+        // bettertext pulls com.github.rikkahub:markdown which duplicates org.jetbrains:markdown
+        exclude(group = "com.github.rikkahub", module = "markdown")
+    }
     implementation(libs.bettertext.latex)
     implementation(libs.bettertext.highlight)
 
