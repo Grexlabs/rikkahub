@@ -73,13 +73,19 @@ sealed class ProviderSetting {
     abstract val models: List<Model>
     abstract val customHeaders: List<CustomHeader>
 
-    open var proxy: ProviderProxy = ProviderProxy.None
-    open var balanceOption: BalanceOption = BalanceOption()
-    open var tags: List<Uuid> = emptyList()
-    open var customIconUri: String? = null
-    open var apiKeyPool: List<ApiKeyEntry> = emptyList()
-    open var keyPoolConfig: KeyPoolConfig = KeyPoolConfig()
-    open var thinkingBudget: Int? = null
+    abstract val proxy: ProviderProxy
+    abstract val balanceOption: BalanceOption
+    abstract val tags: List<Uuid>
+    abstract val customIconUri: String?
+
+    open val apiKeyPool: List<ApiKeyEntry>
+        get() = emptyList()
+
+    open val keyPoolConfig: KeyPoolConfig
+        get() = KeyPoolConfig()
+
+    open val thinkingBudget: Int?
+        get() = null
 
     @Transient
     var resolvedApiKeyPool: List<me.rerere.ai.util.PooledKey> = emptyList()
