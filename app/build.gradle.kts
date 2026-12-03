@@ -116,7 +116,7 @@ android {
         buildConfig = true
     }
     sourceSets {
-        getByName("androidTest").assets.srcDirs("$projectDir/schemas")
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
     androidResources {
         generateLocaleConfig = true
@@ -195,7 +195,7 @@ configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {
 configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
     resolutionStrategy.dependencySubstitution {
         substitute(module("io.github.dokar3:quickjs-kt-android"))
-            .using(module("io.github.dokar3:quickjs-kt-jvm:${libs.versions.quickjs.get()}"))
+            .using(module("io.github.dokar3:quickjs-kt-jvm:1.0.15"))
     }
 }
 
