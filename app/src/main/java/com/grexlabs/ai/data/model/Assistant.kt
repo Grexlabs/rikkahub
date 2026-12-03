@@ -1,5 +1,7 @@
 package com.grexlabs.ai.data.model
 
+import com.grexlabs.ai.data.datastore.TtsAutoplayMode
+
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import me.rerere.ai.core.MessageRole
@@ -17,6 +19,18 @@ import kotlin.uuid.Uuid
 data class Assistant(
     val id: Uuid = Uuid.random(),
     val chatModelId: Uuid? = null, // 如果为null, 使用全局默认模型
+    val searchMode: AssistantSearchMode = AssistantSearchMode.Off,
+    val preferBuiltInSearch: Boolean = false,
+    val embeddingModelId: Uuid? = null,
+    val summarizerModelId: Uuid? = null,
+    val backgroundModelId: Uuid? = null,
+    val ttsVoiceId: Uuid? = null,
+    val ttsAutoplayMode: TtsAutoplayMode? = null,
+    val uiSettings: AssistantUISettings = AssistantUISettings(),
+    val autoRegenerateSummary: Boolean = true,
+    val maxHistoryMessages: Int? = null,
+    val enabledSkillIds: Set<Uuid> = emptySet(),
+    val quickMessages: List<QuickMessage> = emptyList(),
     val name: String = "",
     val avatar: Avatar = Avatar.Dummy,
     val useAssistantAvatar: Boolean = false, // 使用助手头像替代模型头像
@@ -133,9 +147,11 @@ fun List<UIMessagePart>.replaceUserRegexes(assistant: Assistant): List<UIMessage
 enum class InjectionPosition {
     @SerialName("before_system_prompt")
     BEFORE_SYSTEM_PROMPT, // 系统提示词之前
+    BEFORE_SYSTEM, // alias used by skills/lorebooks
 
     @SerialName("after_system_prompt")
     AFTER_SYSTEM_PROMPT, // 系统提示词之后（最常用）
+    AFTER_SYSTEM, // alias used by skills/lorebooks
 
     @SerialName("top_of_chat")
     TOP_OF_CHAT, // 对话最开头（第一条用户消息之前）
@@ -273,4 +289,8 @@ fun getTriggeredInjections(
     return injections
         .filter { it.isTriggered(context) }
         .sortedByDescending { it.priority }
+}
+
+fun Lorebook.collectMediaFileRefs(): List<String> {
+    return emptyList()
 }

@@ -4,12 +4,14 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import com.grexlabs.ai.ui.theme.presets.AutumnThemePreset
 import com.grexlabs.ai.ui.theme.presets.BlackThemePreset
-import com.grexlabs.ai.ui.theme.presets.ClaudeThemePreset
-import com.grexlabs.ai.ui.theme.presets.GenericalThemePreset
-import com.grexlabs.ai.ui.theme.presets.MinimalThemePreset
 import com.grexlabs.ai.ui.theme.presets.OceanThemePreset
 import com.grexlabs.ai.ui.theme.presets.SakuraThemePreset
+import com.grexlabs.ai.ui.theme.presets.SeafoamMintThemePreset
 import com.grexlabs.ai.ui.theme.presets.SpringThemePreset
+
+const val SeafoamMintThemeId = "seafoam_mint"
+
+private const val LegacyNightskyBlueThemeId = "nightsky_blue"
 
 data class PresetTheme(
     val id: String,
@@ -24,28 +26,23 @@ data class PresetTheme(
 
 val PresetThemes by lazy {
     listOf(
-        GenericalThemePreset,
-        SakuraThemePreset,
+        BlackThemePreset,
+        SeafoamMintThemePreset,
         OceanThemePreset,
+        SakuraThemePreset,
         SpringThemePreset,
         AutumnThemePreset,
-        BlackThemePreset,
-        MinimalThemePreset,
-        ClaudeThemePreset,
     )
+}
+
+fun normalizePresetThemeId(id: String): String {
+    return when (id) {
+        LegacyNightskyBlueThemeId -> SeafoamMintThemeId
+        else -> id
+    }
 }
 
 fun findPresetTheme(id: String): PresetTheme {
-    return PresetThemes.find { it.id == id } ?: SakuraThemePreset
-}
-
-fun findThemeById(id: String, customThemes: List<CustomTheme>): PresetTheme? {
-    PresetThemes.find { it.id == id }?.let { return it }
-    val custom = customThemes.find { it.id == id } ?: return null
-    return PresetTheme(
-        id = custom.id,
-        name = { androidx.compose.material3.Text(custom.name) },
-        standardLight = custom.generateColorScheme(dark = false),
-        standardDark = custom.generateColorScheme(dark = true),
-    )
+    val normalizedId = normalizePresetThemeId(id)
+    return PresetThemes.find { it.id == normalizedId } ?: BlackThemePreset
 }

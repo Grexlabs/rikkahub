@@ -10,30 +10,123 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.core.net.toUri
-import com.termux.terminal.LocalPtyTransport
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
-import com.termux.terminal.TerminalTransport
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
-import me.rerere.workspace.WorkspaceTerminalLaunch
+
+import me.rerere.workspace.ProotLaunchMode
+import me.rerere.workspace.ProotLaunchModes
+import me.rerere.workspace.ProotLaunchPreferences
+import me.rerere.workspace.ProotRuntime
+import me.rerere.workspace.ProotRuntimes
+import me.rerere.workspace.RootfsPatchOptions
+import me.rerere.workspace.RootfsPatcher
+import me.rerere.workspace.hasUsableRootfs
+import java.io.File
 
 internal fun createWorkspaceTerminalSession(
-    transport: TerminalTransport,
+    context: Context,
     root: String,
+    launch: WorkspaceTerminalProotLaunch,
     client: TerminalSessionClient,
-): TerminalSession =
-    TerminalSession(transport, 2_000, client).apply {
+): TerminalSession {
+    val appContext = context.applicationContext
+    val workspaceDir = File(File(appContext.filesDir, "workspaces"), root)
+    val filesDir = File(workspaceDir, "files")
+    val linuxDir = File(workspaceDir, "linux")
+    val tempDir = File(workspaceDir, "tmp")
+    val skillsDir = File(appContext.filesDir, "skills").apply { mkdirs() }
+
+    val args = mutableListOf(
+        "--root-id",
+        "--link2symlink",
+        "--kill-on-exit",
+        "-r",
+        linuxDir.absolutePath,
+        "-w",
+        WORKSPACE_DIR,
+        "-b",
+        "${filesDir.absolutePath}:$WORKSPACE_DIR",
+        "-b",
+        "${skillsDir.absolutePath}:$SKILLS_DIR",
+    )
+    listOf("/dev", "/proc", "/sys").forEach { path ->
+        if (File(path).exists()) {
+            args += "-b"
+            args += path
+        }
+    }
+    val shellCommand = linuxDir.rootfsShellCommand()
+    args += shellCommand
+
+    val env = buildList {
+        add("PROOT_LOADER=${launch.runtime.loader.absolutePath}")
+        launch.runtime.loader32?.let { add("PROOT_LOADER_32=${it.absolutePath}") }
+        add("PROOT_TMP_DIR=${tempDir.absolutePath}")
+        add("PROOT_TMPDIR=${tempDir.absolutePath}")
+        add("TMPDIR=${tempDir.absolutePath}")
+        add("LD_LIBRARY_PATH=${launch.runtime.executable.parentFile?.absolutePath.orEmpty()}")
+        add("HOME=/root")
+        add("PATH=$ROOTFS_PATH")
+        add("TERM=xterm-256color")
+        add("LANG=C.UTF-8")
+        add("LC_ALL=C.UTF-8")
+        add("USER=root")
+        add("SHELL=${shellCommand.firstOrNull() ?: "/bin/sh"}")
+        launch.mode.environment.forEach { (name, value) ->
+            add("$name=$value")
+        }
+    }.toTypedArray()
+
+    return TerminalSession(
+        launch.runtime.executable.absolutePath,
+        filesDir.absolutePath,
+        args.toTypedArray(),
+        env,
+        2_000,
+        client,
+    ).apply {
         mSessionName = root
     }
+}
 
-internal fun WorkspaceTerminalLaunch.toTransport(): TerminalTransport =
-    LocalPtyTransport(executable, cwd, args.toTypedArray(), env.toTypedArray())
+internal data class WorkspaceTerminalProotLaunch(
+    val runtime: ProotRuntime,
+    val mode: ProotLaunchMode,
+)
+
+internal fun prepareWorkspaceTerminalSession(context: Context, root: String): WorkspaceTerminalProotLaunch? {
+    val appContext = context.applicationContext
+    val workspaceDir = File(File(appContext.filesDir, "workspaces"), root)
+    val linuxDir = File(workspaceDir, "linux")
+    val tempDir = File(workspaceDir, "tmp")
+    File(workspaceDir, "files").mkdirs()
+    tempDir.apply {
+        mkdirs()
+        setReadable(true, true)
+        setWritable(true, true)
+        setExecutable(true, true)
+    }
+    File(appContext.filesDir, "skills").mkdirs()
+    RootfsPatcher().patch(
+        linuxDir,
+        RootfsPatchOptions(nameservers = appContext.activeDnsServers())
+    )
+    return resolveWorkspaceTerminalLaunch(
+        nativeLibraryDir = File(appContext.applicationInfo.nativeLibraryDir),
+        tempDir = tempDir,
+    )
+}
+
+internal fun workspaceRootfsReady(context: Context, root: String): Boolean {
+    val linuxDir = File(File(File(context.applicationContext.filesDir, "workspaces"), root), "linux")
+    return linuxDir.hasUsableRootfs()
+}
 
 internal class WorkspaceTerminalSessionClient(
     private val context: Context,
-    private val onTitleUpdated: (String?) -> Unit,
     private val onFinished: () -> Unit,
 ) : TerminalSessionClient {
     var terminalView: TerminalView? = null
@@ -42,9 +135,7 @@ internal class WorkspaceTerminalSessionClient(
         terminalView?.onScreenUpdated()
     }
 
-    override fun onTitleChanged(changedSession: TerminalSession) {
-        onTitleUpdated(changedSession.title)
-    }
+    override fun onTitleChanged(changedSession: TerminalSession) = Unit
 
     override fun onSessionFinished(finishedSession: TerminalSession) {
         terminalView?.onScreenUpdated()
@@ -244,6 +335,9 @@ internal class WorkspaceTerminalViewClient(
     }
 }
 
+private const val WORKSPACE_DIR = "/workspace"
+private const val SKILLS_DIR = "/skills"
+private const val ROOTFS_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 // 一个 URL 最多还原跨越的软换行行数(向上/向下各算), 足够覆盖任意真实 URL
 private const val URL_MAX_WRAP_ROWS = 50
 
@@ -253,7 +347,40 @@ private val URL_REGEX =
 // 终端里 URL 后面常跟标点(行尾句号、被括号包裹等), 打开前去掉这些结尾字符
 private val URL_TRAILING_TRIM = charArrayOf('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"')
 
-internal fun Context.activeDnsServers(): List<String> {
+private val ROOTFS_SHELLS = listOf(
+    "/bin/bash",
+    "/usr/bin/bash",
+    "/bin/sh",
+    "/usr/bin/sh",
+)
+
+private fun File.rootfsShellCommand(): List<String> {
+    val shell = ROOTFS_SHELLS.firstOrNull { File(this, it.removePrefix("/")).isFile }
+        ?: "/bin/sh"
+    return if (shell.endsWith("bash")) {
+        listOf(shell, "-l")
+    } else {
+        listOf(shell)
+    }
+}
+
+private fun resolveWorkspaceTerminalLaunch(
+    nativeLibraryDir: File,
+    tempDir: File,
+): WorkspaceTerminalProotLaunch? {
+    val runtimes = ProotRuntimes.resolve(nativeLibraryDir)
+    val preferred = ProotLaunchPreferences.read(tempDir)
+    val preferredRuntime = runtimes.firstOrNull { it.name == preferred?.runtimeName }
+    val preferredMode = ProotLaunchModes.all.firstOrNull { it.name == preferred?.launchModeName }
+    if (preferredRuntime != null && preferredMode != null) {
+        return WorkspaceTerminalProotLaunch(preferredRuntime, preferredMode)
+    }
+    return runtimes.firstOrNull()?.let { runtime ->
+        WorkspaceTerminalProotLaunch(runtime, ProotLaunchModes.noSeccomp)
+    }
+}
+
+private fun Context.activeDnsServers(): List<String> {
     val connectivityManager =
         getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()
     val network = connectivityManager.activeNetwork ?: return emptyList()

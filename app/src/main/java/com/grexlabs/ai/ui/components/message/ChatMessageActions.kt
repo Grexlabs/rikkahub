@@ -1,27 +1,31 @@
+
 package com.grexlabs.ai.ui.components.message
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,42 +34,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEachIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import kotlinx.coroutines.delay
 import kotlinx.datetime.toJavaLocalDateTime
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Copy01
-import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.Edit01
-import me.rerere.hugeicons.stroke.FavouriteCircle
-import me.rerere.hugeicons.stroke.GitFork
-import me.rerere.hugeicons.stroke.MoreVertical
-import me.rerere.hugeicons.stroke.Refresh03
-import me.rerere.hugeicons.stroke.Share04
-import me.rerere.hugeicons.stroke.StopCircle
-import me.rerere.hugeicons.stroke.TextSelection
-import me.rerere.hugeicons.stroke.Translate
-import me.rerere.hugeicons.stroke.VolumeHigh
-import me.rerere.hugeicons.stroke.WebDesign01
+import me.rerere.ai.ui.UsedLorebookEntry
 import com.grexlabs.ai.R
-import com.grexlabs.ai.data.model.MessageNode
+import com.grexlabs.ai.data.datastore.getEffectiveDisplaySetting
+import me.rerere.ai.ui.MessageNode
 import com.grexlabs.ai.ui.context.LocalSettings
 import com.grexlabs.ai.ui.context.LocalTTSState
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+import com.grexlabs.ai.ui.theme.LocalDarkMode
 import com.grexlabs.ai.utils.copyMessageToClipboard
-import com.grexlabs.ai.utils.extractQuotedContentAsText
-import com.grexlabs.ai.utils.removeBracketedContent
 import com.grexlabs.ai.utils.toLocalString
-import com.grexlabs.ai.utils.toMessageTimeString
-import me.rerere.ui.components.RikkaConfirmDialog
-import java.util.Locale
+import me.rerere.tts.provider.TTSProviderSetting
 
 @Composable
 fun ColumnScope.ChatMessageActionButtons(
@@ -73,15 +76,24 @@ fun ColumnScope.ChatMessageActionButtons(
     node: MessageNode,
     onUpdate: (MessageNode) -> Unit,
     onRegenerate: () -> Unit,
+    showRegenerate: Boolean = true,
     onOpenActionSheet: () -> Unit,
-    onTranslate: ((UIMessage, Locale) -> Unit)? = null,
-    onClearTranslation: (UIMessage) -> Unit = {},
+    onEditLorebookEntry: ((UsedLorebookEntry) -> Unit)? = null,
+    onModeClick: ((me.rerere.ai.ui.UsedMode) -> Unit)? = null,
+    onMemoryClick: ((me.rerere.ai.ui.UsedMemory) -> Unit)? = null,
+    ttsProviderOverride: TTSProviderSetting? = null,
 ) {
     val context = LocalContext.current
     val settings = LocalSettings.current
+    val effectiveDisplay = settings.getEffectiveDisplaySetting()
     var isPendingDelete by remember { mutableStateOf(false) }
-    var showTranslateDialog by remember { mutableStateOf(false) }
-    var showRegenerateConfirm by remember { mutableStateOf(false) }
+    var showContextSheet by remember { mutableStateOf(false) }
+    
+    val usedEntries = message.usedLorebookEntries ?: emptyList()
+    val usedModes = message.usedModes ?: emptyList()
+    val usedMemories = message.usedMemories ?: emptyList()
+    val hasContextSources = usedEntries.isNotEmpty() || usedModes.isNotEmpty() || usedMemories.isNotEmpty()
+    val showContextStacks = effectiveDisplay.showContextStacks && hasContextSources
 
     LaunchedEffect(isPendingDelete) {
         if (isPendingDelete) {
@@ -89,170 +101,105 @@ fun ColumnScope.ChatMessageActionButtons(
             isPendingDelete = false
         }
     }
+    
+    // Context sources sheet
+    if (showContextSheet && hasContextSources) {
+        ContextSourcesSheet(
+            modes = usedModes,
+            memories = usedMemories,
+            entries = usedEntries,
+            onModeClick = { mode ->
+                showContextSheet = false
+                onModeClick?.invoke(mode)
+            },
+            onMemoryClick = { memory ->
+                showContextSheet = false
+                onMemoryClick?.invoke(memory)
+            },
+            onEntryClick = { entry ->
+                showContextSheet = false
+                onEditLorebookEntry?.invoke(entry)
+            },
+            onDismissRequest = { showContextSheet = false }
+        )
+    }
 
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatMessageActionButton(
-            icon = HugeIcons.Copy01,
-            contentDescription = stringResource(R.string.copy),
-            onClick = { context.copyMessageToClipboard(message) },
+        // Context stack indicator at the start
+        if (showContextStacks) {
+            ContextStackIndicator(
+                modes = usedModes,
+                memories = usedMemories,
+                entries = usedEntries,
+                onClick = { showContextSheet = true },
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
+        
+        Icon(
+            Icons.Rounded.ContentCopy, stringResource(R.string.copy), modifier = Modifier
+                .clip(CircleShape)
+                .clickable { context.copyMessageToClipboard(message) }
+                .padding(8.dp)
+                .size(16.dp)
         )
 
-        ChatMessageActionButton(
-            icon = HugeIcons.Refresh03,
-            contentDescription = stringResource(R.string.regenerate),
-            onClick = {
-                if (message.role == MessageRole.USER) {
-                    showRegenerateConfirm = true
-                } else {
-                    onRegenerate()
-                }
-            },
-        )
+        if (showRegenerate) {
+            Icon(
+                Icons.Rounded.Refresh, stringResource(R.string.regenerate), modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onRegenerate() }
+                    .padding(8.dp)
+                    .size(16.dp)
+            )
+        }
 
         if (message.role == MessageRole.ASSISTANT) {
             val tts = LocalTTSState.current
             val isSpeaking by tts.isSpeaking.collectAsState()
             val isAvailable by tts.isAvailable.collectAsState()
-            // 朗读中换成带底色的方角按钮
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                IconToggleButton(
-                    checked = isSpeaking,
-                    onCheckedChange = { speak ->
-                        if (speak) {
-                            val text = message.toText()
-                            var textToSpeak = text
-                            if (settings.displaySetting.ttsOnlyReadQuoted) {
-                                textToSpeak = textToSpeak.extractQuotedContentAsText() ?: textToSpeak
-                            }
-                            if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
-                                textToSpeak = textToSpeak.removeBracketedContent() ?: textToSpeak
-                            }
-                            tts.speak(textToSpeak)
-                        } else {
-                            tts.stop()
-                        }
-                    },
-                    shapes = IconButtonDefaults.toggleableShapes(),
-                    modifier = Modifier.size(IconButtonDefaults.extraSmallContainerSize()),
-                    enabled = isAvailable,
-                    colors = IconButtonDefaults.iconToggleButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = if (isSpeaking) HugeIcons.StopCircle else HugeIcons.VolumeHigh,
-                        contentDescription = stringResource(R.string.tts),
-                        modifier = Modifier.size(ActionIconSize),
-                    )
-                }
-            }
-
-            // Translation button
-            if (onTranslate != null) {
-                ChatMessageActionButton(
-                    icon = HugeIcons.Translate,
-                    contentDescription = stringResource(R.string.translate),
-                    onClick = { showTranslateDialog = true },
-                )
-            }
+            LastChatTtsAction(
+                isSpeaking = isSpeaking,
+                isAvailable = isAvailable,
+                contentDescription = stringResource(R.string.tts),
+                onClick = {
+                    if (!isSpeaking) {
+                        tts.speak(
+                            text = message.toContentText(),
+                            overrideSetting = ttsProviderOverride,
+                        )
+                    } else {
+                        tts.stop()
+                    }
+                },
+            )
         }
 
-        ChatMessageActionButton(
-            icon = HugeIcons.MoreVertical,
+        Icon(
+            imageVector = Icons.Rounded.MoreHoriz,
             contentDescription = stringResource(R.string.more_options),
-            onClick = onOpenActionSheet,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = LocalIndication.current,
+                    onClick = {
+                        onOpenActionSheet()
+                    }
+                )
+                .padding(8.dp)
+                .size(16.dp)
         )
 
         ChatMessageBranchSelector(
             node = node,
             onUpdate = onUpdate,
         )
-
-        if (settings.displaySetting.showDateTimeInMessage) {
-            Text(
-                text = message.createdAt.toJavaLocalDateTime().toMessageTimeString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-    }
-
-    // Translation dialog
-    if (showTranslateDialog && onTranslate != null) {
-        LanguageSelectionDialog(
-            onLanguageSelected = { language ->
-                showTranslateDialog = false
-                onTranslate(message, language)
-            },
-            onClearTranslation = {
-                showTranslateDialog = false
-                onClearTranslation(message)
-            },
-            onDismissRequest = {
-                showTranslateDialog = false
-            },
-        )
-    }
-
-    // Regenerate confirmation dialog
-    RikkaConfirmDialog(
-        show = showRegenerateConfirm,
-        title = stringResource(R.string.regenerate),
-        confirmText = stringResource(R.string.confirm),
-        dismissText = stringResource(R.string.cancel),
-        onConfirm = {
-            showRegenerateConfirm = false
-            onRegenerate()
-        },
-        onDismiss = { showRegenerateConfirm = false },
-        text = { Text(stringResource(R.string.regenerate_confirm_message)) }
-    )
-}
-
-private val ActionIconSize = 18.dp
-
-// 消息下方的小号图标按钮，按下时圆形收成方角
-@Composable
-internal fun ChatMessageActionButton(
-    icon: ImageVector,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    // 按钮排得密，不让 48dp 的最小触控尺寸把间距撑开
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        IconButton(
-            onClick = onClick,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = modifier.size(IconButtonDefaults.extraSmallContainerSize()),
-            enabled = enabled,
-            colors = IconButtonDefaults.iconButtonColors(
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(ActionIconSize),
-            )
-        }
     }
 }
-
-private class MessageSheetAction(
-    val icon: ImageVector,
-    val label: String,
-    val destructive: Boolean = false,
-    val onClick: () -> Unit,
-)
 
 @Composable
 fun ChatMessageActionsSheet(
@@ -260,91 +207,201 @@ fun ChatMessageActionsSheet(
     model: Model?,
     onDelete: () -> Unit,
     onEdit: () -> Unit,
-    onShare: () -> Unit,
     onFork: () -> Unit,
     onSelectAndCopy: () -> Unit,
-    isFavorite: Boolean = false,
-    onToggleFavorite: (() -> Unit)? = null,
+    onMarkdownPreview: () -> Unit,
     onWebViewPreview: () -> Unit,
+    onSaveAsFile: (() -> Unit)? = null,
     onDismissRequest: () -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-    ) {
-        // WebView Preview (only show if message has text content)
-        val hasTextContent = message.parts.filterIsInstance<UIMessagePart.Text>()
-            .any { it.text.isNotBlank() }
-        val actions = buildList {
-            add(MessageSheetAction(HugeIcons.TextSelection, stringResource(R.string.select_and_copy), onClick = onSelectAndCopy))
-            if (hasTextContent) {
-                add(MessageSheetAction(HugeIcons.WebDesign01, stringResource(R.string.render_with_webview), onClick = onWebViewPreview))
-            }
-            add(MessageSheetAction(HugeIcons.Edit01, stringResource(R.string.edit), onClick = onEdit))
-            add(MessageSheetAction(HugeIcons.Share04, stringResource(R.string.share), onClick = onShare))
-            add(MessageSheetAction(HugeIcons.GitFork, stringResource(R.string.create_fork), onClick = onFork))
-            if (onToggleFavorite != null) {
-                add(
-                    MessageSheetAction(
-                        icon = HugeIcons.FavouriteCircle,
-                        label = stringResource(
-                            if (isFavorite) R.string.chat_message_remove_favorite
-                            else R.string.chat_message_add_favorite
-                        ),
-                        onClick = onToggleFavorite,
-                    )
-                )
-            }
-            add(MessageSheetAction(HugeIcons.Delete01, stringResource(R.string.delete), destructive = true, onClick = onDelete))
-        }
+    val haptics = rememberPremiumHaptics()
+    val groupContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val hasTextContent = message.parts.filterIsInstance<UIMessagePart.Text>()
+        .any { it.text.isNotBlank() }
 
+    ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                actions.fastForEachIndexed { index, action ->
-                    SegmentedListItem(
-                        onClick = {
-                            onDismissRequest()
-                            action.onClick()
-                        },
-                        shapes = ListItemDefaults.segmentedShapes(index = index, count = actions.size),
-                        colors = if (action.destructive) {
-                            ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                leadingContentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        } else {
-                            ListItemDefaults.segmentedColors()
-                        },
-                        leadingContent = {
-                            Icon(
-                                imageVector = action.icon,
-                                contentDescription = null,
-                            )
-                        },
-                    ) {
-                        Text(action.label)
+                MessageActionGroupItem(
+                    label = stringResource(R.string.select_and_copy),
+                    icon = { Icon(Icons.Rounded.SelectAll, null, modifier = Modifier.padding(4.dp)) },
+                    position = MessageActionItemPosition.FIRST,
+                    containerColor = groupContainerColor,
+                    onClick = {
+                        haptics.perform(HapticPattern.Pop)
+                        onDismissRequest()
+                        onSelectAndCopy()
                     }
+                )
+                if (hasTextContent) {
+                    MessageActionGroupItem(
+                        label = stringResource(R.string.markdown_preview),
+                        icon = { Icon(Icons.Rounded.Visibility, null, modifier = Modifier.padding(4.dp)) },
+                        position = MessageActionItemPosition.MIDDLE,
+                        containerColor = groupContainerColor,
+                        onClick = {
+                            haptics.perform(HapticPattern.Pop)
+                            onDismissRequest()
+                            onMarkdownPreview()
+                        }
+                    )
+                    if (onSaveAsFile != null) {
+                        MessageActionGroupItem(
+                            label = stringResource(R.string.chat_save_as_file),
+                            icon = { Icon(Icons.Rounded.SaveAlt, null, modifier = Modifier.padding(4.dp)) },
+                            position = MessageActionItemPosition.MIDDLE,
+                            containerColor = groupContainerColor,
+                            onClick = {
+                                haptics.perform(HapticPattern.Pop)
+                                onDismissRequest()
+                                onSaveAsFile()
+                            }
+                        )
+                    }
+                    MessageActionGroupItem(
+                        label = stringResource(R.string.render_with_webview),
+                        icon = { Icon(Icons.Rounded.OpenInBrowser, null, modifier = Modifier.padding(4.dp)) },
+                        position = MessageActionItemPosition.MIDDLE,
+                        containerColor = groupContainerColor,
+                        onClick = {
+                            haptics.perform(HapticPattern.Pop)
+                            onDismissRequest()
+                            onWebViewPreview()
+                        }
+                    )
+                }
+                MessageActionGroupItem(
+                    label = stringResource(R.string.edit),
+                    icon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.padding(4.dp)) },
+                    position = MessageActionItemPosition.MIDDLE,
+                    containerColor = groupContainerColor,
+                    onClick = {
+                        haptics.perform(HapticPattern.Pop)
+                        onDismissRequest()
+                        onEdit()
+                    }
+                )
+                MessageActionGroupItem(
+                    label = stringResource(R.string.create_fork),
+                    icon = { Icon(Icons.AutoMirrored.Rounded.CallSplit, null, modifier = Modifier.padding(4.dp)) },
+                    position = MessageActionItemPosition.LAST,
+                    containerColor = groupContainerColor,
+                    onClick = {
+                        haptics.perform(HapticPattern.Pop)
+                        onDismissRequest()
+                        onFork()
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.size(4.dp))
+
+            // Delete
+            Card(
+                onClick = {
+                    haptics.perform(HapticPattern.Thud)
+                    onDismissRequest()
+                    onDelete()
+                },
+
+                shape = com.grexlabs.ai.ui.theme.AppShapes.CardMedium,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.padding(4.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.delete),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                 }
             }
 
             // Message Info
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ProvideTextStyle(MaterialTheme.typography.labelSmall) {
-                    Text(message.createdAt.toJavaLocalDateTime().toLocalString())
-                    if (model != null) {
-                        Text(model.displayName)
-                    }
+            ProvideTextStyle(MaterialTheme.typography.labelSmall) {
+                Text(message.createdAt.toJavaLocalDateTime().toLocalString())
+                if (model != null) {
+                    Text(model.displayName)
                 }
             }
         }
+    }
+}
+
+private enum class MessageActionItemPosition {
+    FIRST,
+    MIDDLE,
+    LAST,
+    SINGLE
+}
+
+private fun groupedMessageActionShape(position: MessageActionItemPosition): RoundedCornerShape {
+    return when (position) {
+        MessageActionItemPosition.FIRST -> RoundedCornerShape(
+            topStart = 24.dp,
+            topEnd = 24.dp,
+            bottomStart = 10.dp,
+            bottomEnd = 10.dp
+        )
+        MessageActionItemPosition.MIDDLE -> RoundedCornerShape(10.dp)
+        MessageActionItemPosition.LAST -> RoundedCornerShape(
+            topStart = 10.dp,
+            topEnd = 10.dp,
+            bottomStart = 24.dp,
+            bottomEnd = 24.dp
+        )
+        MessageActionItemPosition.SINGLE -> RoundedCornerShape(24.dp)
+    }
+}
+
+@Composable
+private fun MessageActionGroupItem(
+    label: String,
+    icon: @Composable () -> Unit,
+    position: MessageActionItemPosition,
+    containerColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(groupedMessageActionShape(position))
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(16.dp)
+    ) {
+        icon()
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }

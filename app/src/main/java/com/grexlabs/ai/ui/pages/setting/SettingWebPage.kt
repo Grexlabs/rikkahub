@@ -1,375 +1,754 @@
 package com.grexlabs.ai.ui.pages.setting
 
-import android.content.Intent
-import android.os.Build
+import com.grexlabs.ai.web.phase
 
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.View
-import me.rerere.hugeicons.stroke.ViewOff
-import me.rerere.hugeicons.stroke.Play
-import me.rerere.hugeicons.stroke.StopCircle
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
-import me.rerere.hugeicons.stroke.Stop
 import com.grexlabs.ai.R
-import com.grexlabs.ai.data.datastore.SettingsStore
 import com.grexlabs.ai.service.WebServerService
 import com.grexlabs.ai.ui.components.nav.BackButton
-import com.grexlabs.ai.ui.components.ui.CardGroup
-import com.grexlabs.ai.ui.components.ui.permission.PermissionLocalNetwork
-import com.grexlabs.ai.ui.components.ui.permission.PermissionManager
-import com.grexlabs.ai.ui.components.ui.permission.PermissionNotification
-import com.grexlabs.ai.ui.components.ui.permission.rememberPermissionState
-import com.grexlabs.ai.ui.context.LocalSettings
+import com.grexlabs.ai.ui.components.nav.OneUITopAppBar
+import com.grexlabs.ai.ui.components.ui.AutoSaveIndicator
+import com.grexlabs.ai.ui.components.ui.HapticSwitch
+import com.grexlabs.ai.ui.components.ui.DebouncedTextField
+import com.grexlabs.ai.ui.components.ui.ToastType
 import com.grexlabs.ai.ui.context.LocalToaster
-import com.grexlabs.ai.ui.theme.CustomColors
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+import com.grexlabs.ai.ui.pages.setting.components.SettingGroupInputItem
+import com.grexlabs.ai.ui.pages.setting.components.SettingGroupItem
+import com.grexlabs.ai.ui.pages.setting.components.SettingsGroup
+import com.grexlabs.ai.ui.theme.AppShapes
+import com.grexlabs.ai.ui.theme.LocalDarkMode
+import com.grexlabs.ai.utils.openUrl
 import com.grexlabs.ai.utils.plus
+import com.grexlabs.ai.utils.writeClipboardText
 import com.grexlabs.ai.web.WebServerManager
+import com.grexlabs.ai.web.WebServerPhase
+import com.grexlabs.ai.web.WebServerState
+import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
+private data class PendingWebServerStart(
+    val port: Int,
+    val password: String,
+)
+
 @Composable
-fun SettingWebPage() {
+fun SettingWebPage(
+    vm: SettingVM = koinViewModel(),
+) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val webServerManager: WebServerManager = koinInject()
-    val settingsStore: SettingsStore = koinInject()
-    val settings = LocalSettings.current
     val serverState by webServerManager.state.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val haptics = rememberPremiumHaptics(enabled = settings.displaySetting.enableUIHaptics)
     val toaster = LocalToaster.current
-    val copiedText = stringResource(R.string.copied)
-    var portText by remember(settings.webServerPort) {
+    val context = LocalContext.current
+
+    val serverLocked = serverState.phase == WebServerPhase.Starting ||
+        serverState.phase == WebServerPhase.Running ||
+        serverState.phase == WebServerPhase.Stopping
+    val canStopServer = serverState.phase == WebServerPhase.Running ||
+        serverState.phase == WebServerPhase.Stopping
+    val localDeviceUrl = "http://localhost:${serverState.port}"
+    val lanUrl = serverState.address?.let { "http://$it:${serverState.port}" }
+    val mdnsUrl = serverState.hostname?.let { "http://$it:${serverState.port}" }
+    val batteryOptimizationIgnored = context.isIgnoringBatteryOptimization()
+    val shouldShowBackgroundWarning = settings.webServerEnabled && !batteryOptimizationIgnored
+
+    var portText by remember(settings.webServerPort, serverLocked) {
         mutableStateOf(settings.webServerPort.toString())
     }
-    var accessPasswordText by remember(settings.webServerAccessPassword) {
+    var passwordText by remember(settings.webServerAccessPassword, serverLocked) {
         mutableStateOf(settings.webServerAccessPassword)
     }
-    var passwordVisible by remember {
-        mutableStateOf(false)
-    }
+    var portPending by remember { mutableStateOf(false) }
+    var passwordPending by remember { mutableStateOf(false) }
+    var pendingStart by remember { mutableStateOf<PendingWebServerStart?>(null) }
+    var showBackgroundSetupDialog by remember { mutableStateOf(false) }
 
-    val permissionState = rememberPermissionState(
-        permissions = buildSet {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(PermissionNotification)
-            }
-            if (Build.VERSION.SDK_INT >= 37 && !settings.webServerLocalhostOnly) {
-                add(PermissionLocalNetwork)
-            }
-        },
-    )
-    PermissionManager(permissionState = permissionState)
-
-    var pendingStart by remember { mutableStateOf(false) }
-
-    fun startWebServer() {
-        val intent = Intent(context, WebServerService::class.java).apply {
-            action = WebServerService.ACTION_START
-            putExtra(WebServerService.EXTRA_PORT, settings.webServerPort)
-            putExtra(WebServerService.EXTRA_LOCALHOST_ONLY, settings.webServerLocalhostOnly)
-        }
-        context.startForegroundService(intent)
-        scope.launch {
-            settingsStore.update { it.copy(webServerEnabled = true) }
+    fun persistServerPreferencesAndStart(request: PendingWebServerStart) {
+        vm.updateSettings(
+            settings.copy(
+                webServerPort = request.port,
+                webServerAccessPassword = request.password,
+                webServerJwtEnabled = settings.webServerJwtEnabled && request.password.isNotBlank(),
+                webServerEnabled = true,
+                webServerBackgroundSetupShown = true,
+            )
+        ) {
+            WebServerService.start(context, request.port)
+            pendingStart = null
         }
     }
 
-    LaunchedEffect(permissionState.allPermissionsGranted) {
-        if (pendingStart && permissionState.allPermissionsGranted) {
-            pendingStart = false
-            startWebServer()
+    fun launchBatteryOptimizationRequest(
+        launcher: ActivityResultLauncher<Intent>,
+        request: PendingWebServerStart,
+    ) {
+        if (context.isIgnoringBatteryOptimization()) {
+            persistServerPreferencesAndStart(request)
+            return
+        }
+
+        val intent = Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+        val launched = runCatching {
+            launcher.launch(intent)
+        }.isSuccess
+
+        if (!launched) {
+            toaster.show(
+                message = context.getString(R.string.setting_page_web_server_background_warning_desc),
+                type = ToastType.Warning,
+            )
+            persistServerPreferencesAndStart(request)
         }
     }
 
-    fun copyUrl(url: String) {
-        clipboardManager.setText(AnnotatedString(url))
-        toaster.show(copiedText)
+    val batteryOptimizationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val request = pendingStart ?: return@rememberLauncherForActivityResult
+        if (!context.isIgnoringBatteryOptimization()) {
+            toaster.show(
+                message = context.getString(R.string.setting_page_web_server_background_warning_desc),
+                type = ToastType.Warning,
+            )
+        }
+        persistServerPreferencesAndStart(request)
+    }
+
+    val batteryOptimizationSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (!context.isIgnoringBatteryOptimization()) {
+            toaster.show(
+                message = context.getString(R.string.setting_page_web_server_background_warning_desc),
+                type = ToastType.Warning,
+            )
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val request = pendingStart ?: return@rememberLauncherForActivityResult
+        if (!granted) {
+            toaster.show(
+                message = context.getString(R.string.setting_page_web_server_notification_permission_warning),
+                type = ToastType.Warning,
+            )
+        }
+        launchBatteryOptimizationRequest(batteryOptimizationLauncher, request)
+    }
+
+    fun startServerWithSetup(request: PendingWebServerStart) {
+        if (!settings.webServerBackgroundSetupShown) {
+            pendingStart = request
+            showBackgroundSetupDialog = true
+            return
+        }
+        persistServerPreferencesAndStart(request)
+    }
+
+    fun requestBackgroundSetupAndStart(request: PendingWebServerStart) {
+        pendingStart = request
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            launchBatteryOptimizationRequest(batteryOptimizationLauncher, request)
+        }
+    }
+
+    fun requestBatteryOptimizationExemption() {
+        val intent = Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+        runCatching {
+            batteryOptimizationSettingsLauncher.launch(intent)
+        }.onFailure {
+            toaster.show(
+                message = context.getString(R.string.setting_page_web_server_background_warning_desc),
+                type = ToastType.Warning,
+            )
+        }
     }
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.setting_page_web_server)) },
-                navigationIcon = { BackButton() },
+            OneUITopAppBar(
+                title = stringResource(R.string.setting_page_web_server),
                 scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
+                navigationIcon = { BackButton() }
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (serverState.isLoading) return@ExtendedFloatingActionButton
-                    if (!serverState.isRunning) {
-                        if (permissionState.allPermissionsGranted) {
-                            startWebServer()
-                        } else {
-                            pendingStart = true
-                            permissionState.requestPermissions()
-                        }
-                    } else {
-                        val intent = Intent(context, WebServerService::class.java).apply {
-                            action = WebServerService.ACTION_STOP
-                        }
-                        context.startService(intent)
-                        scope.launch {
-                            settingsStore.update { it.copy(webServerEnabled = false) }
-                        }
-                    }
-                },
-                icon = {
-                    if (serverState.isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 3.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (serverState.isRunning) HugeIcons.Stop else HugeIcons.Play,
-                            contentDescription = null,
-                        )
-                    }
-                },
-                text = {
-                    Text(
-                        if (serverState.isRunning) {
-                            stringResource(R.string.setting_page_web_server_stop)
-                        } else {
-                            stringResource(R.string.setting_page_web_server_start)
-                        }
-                    )
-                },
-                containerColor = if (serverState.isRunning) {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-            )
-        },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding + PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = innerPadding + PaddingValues(top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             item {
-                CardGroup(
+                val settingsSurface = if (LocalDarkMode.current) {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                }
+                Card(
+                    shape = AppShapes.CardLarge,
+                    colors = CardDefaults.cardColors(containerColor = settingsSurface),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 0.dp)
+                        .padding(bottom = 12.dp)
+                        .clip(AppShapes.CardLarge)
                 ) {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.setting_page_web_server_port)) },
-                        supportingContent = { Text(stringResource(R.string.setting_page_web_server_port_desc)) },
-                        trailingContent = {
-                            TextField(
-                                value = portText,
-                                onValueChange = { value ->
-                                    portText = value.filter { it.isDigit() }
-                                    val port = portText.toIntOrNull()
-                                    if (port != null && port in 1024..65535) {
-                                        scope.launch {
-                                            settingsStore.update { it.copy(webServerPort = port) }
-                                        }
-                                    }
-                                },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                isError = portText.toIntOrNull()?.let { it !in 1024..65535 } ?: true,
-                                modifier = Modifier.width(100.dp),
-                                enabled = !serverState.isRunning,
-                                shape = CircleShape,
-                                colors = TextFieldDefaults.colors(
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    errorIndicatorColor = Color.Transparent,
-                                    disabledIndicatorColor = Color.Transparent
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to MaterialTheme.colorScheme.primaryContainer,
+                                        0.35f to MaterialTheme.colorScheme.primaryContainer,
+                                        1.0f to settingsSurface,
+                                    )
                                 )
                             )
-                        },
-                    )
-                    item(
-                        headlineContent = { Text(stringResource(R.string.setting_page_web_server_localhost_only)) },
-                        supportingContent = { Text(stringResource(R.string.setting_page_web_server_localhost_only_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = settings.webServerLocalhostOnly,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        settingsStore.update {
-                                            it.copy(webServerLocalhostOnly = checked)
-                                        }
-                                    }
-                                },
-                                // 运行中不允许切换 需重启服务生效
-                                enabled = !serverState.isRunning,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.setting_page_web_server_hero_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                        },
-                    )
-                    item(
-                        headlineContent = { Text(stringResource(R.string.setting_page_web_server_jwt_enable)) },
-                        supportingContent = { Text(stringResource(R.string.setting_page_web_server_jwt_enable_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = settings.webServerJwtEnabled,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        settingsStore.update {
-                                            it.copy(webServerJwtEnabled = checked)
-                                        }
-                                    }
-                                },
-                                enabled = settings.webServerJwtEnabled || accessPasswordText.isNotBlank(),
+                            Text(
+                                text = stringResource(serverState.statusTextResId()),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.86f)
                             )
-                        },
-                    )
-                    item(
-                        headlineContent = { Text(stringResource(R.string.setting_page_web_server_password)) },
-                        supportingContent = { Text(stringResource(R.string.setting_page_web_server_password_desc)) },
-                        trailingContent = {
-                            TextField(
-                                value = accessPasswordText,
-                                onValueChange = { value ->
-                                    accessPasswordText = value
-                                    scope.launch {
-                                        settingsStore.update {
-                                            it.copy(
-                                                webServerAccessPassword = value,
-                                                webServerJwtEnabled = it.webServerJwtEnabled && value.isNotBlank()
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.setting_page_web_server_hero_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            WebActionButtons(
+                                showOpenButton = serverState.phase == WebServerPhase.Running,
+                                canStopServer = canStopServer,
+                                serverLoading = serverState.isLoading,
+                                onPrimaryClick = {
+                                    if (canStopServer) {
+                                        WebServerService.stop(context)
+                                    } else {
+                                        val parsedPort = portText.toIntOrNull()?.coerceIn(1024, 65535)
+                                            ?: settings.webServerPort
+                                        startServerWithSetup(
+                                            PendingWebServerStart(
+                                                port = parsedPort,
+                                                password = passwordText,
                                             )
-                                        }
-                                    }
-                                },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                visualTransformation = if (passwordVisible) {
-                                    VisualTransformation.None
-                                } else {
-                                    PasswordVisualTransformation()
-                                },
-                                trailingIcon = {
-                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                        Icon(
-                                            imageVector = if (passwordVisible) HugeIcons.ViewOff else HugeIcons.View,
-                                            contentDescription = null
                                         )
                                     }
                                 },
-                                singleLine = true,
-                                isError = settings.webServerJwtEnabled && accessPasswordText.isBlank(),
-                                modifier = Modifier.width(180.dp),
-                                shape = CircleShape,
-                                colors = TextFieldDefaults.colors(
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    errorIndicatorColor = Color.Transparent,
-                                    disabledIndicatorColor = Color.Transparent
-                                )
+                                onOpenClick = {
+                                    context.openUrl(localDeviceUrl)
+                                }
                             )
-                        },
-                    )
-                    if (serverState.isRunning) {
-                        val port = serverState.port
-                        if (!serverState.localhostOnly) {
-                            val lanUrl = "http://${serverState.address ?: "localhost"}:$port"
-                            item(
-                                onClick = { copyUrl(lanUrl) },
-                                headlineContent = { Text(stringResource(R.string.setting_page_web_server_lan_address)) },
-                                supportingContent = { Text(lanUrl) },
-                            )
+                        }
+                    }
+                }
+            }
 
-                            if (serverState.hostname != null) {
-                                val mdnsUrl = "http://${serverState.hostname}:$port"
-                                item(
-                                    onClick = { copyUrl(mdnsUrl) },
-                                    headlineContent = { Text(stringResource(R.string.setting_page_web_server_mdns_address)) },
-                                    supportingContent = { Text(mdnsUrl) },
+            item {
+                SettingsGroup(
+                    title = stringResource(R.string.setting_page_web_server_access)
+                ) {
+                    SettingGroupInputItem(
+                        title = stringResource(R.string.setting_page_web_server_port),
+                        subtitle = stringResource(R.string.setting_page_web_server_port_desc),
+                        icon = { Icon(Icons.Rounded.Public, null) },
+                        trailing = { AutoSaveIndicator(visible = portPending) },
+                    ) {
+                        DebouncedTextField(
+                            value = portText,
+                            onValueChange = { value ->
+                                val digits = value.filter(Char::isDigit).take(5)
+                                portText = digits
+                                val port = digits.toIntOrNull()
+                                if (port != null && port in 1024..65535 && !serverLocked) {
+                                    vm.updateSettings(settings.copy(webServerPort = port))
+                                }
+                            },
+                            stateKey = "web_server_port_${serverLocked}",
+                            enabled = !serverLocked,
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = portText.toIntOrNull()?.let { it !in 1024..65535 } == true,
+                            onPendingChange = { portPending = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 58.dp),
+                        )
+                    }
+
+                    SettingGroupItem(
+                        title = stringResource(R.string.setting_page_web_server_protect),
+                        subtitle = stringResource(R.string.setting_page_web_server_protect_desc),
+                        icon = { Icon(Icons.Rounded.Lock, null) },
+                        trailing = {
+                            HapticSwitch(
+                                checked = settings.webServerJwtEnabled,
+                                enabled = !serverLocked && (settings.webServerJwtEnabled || passwordText.isNotBlank()),
+                                onCheckedChange = { enabled ->
+                                    vm.updateSettings(
+                                        settings.copy(
+                                            webServerJwtEnabled = enabled,
+                                            webServerAccessPassword = passwordText,
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                    )
+
+                    SettingGroupInputItem(
+                        title = stringResource(R.string.setting_page_web_server_password),
+                        icon = { Icon(Icons.Rounded.Lock, null) },
+                        trailing = { AutoSaveIndicator(visible = passwordPending) },
+                    ) {
+                        DebouncedTextField(
+                            value = passwordText,
+                            onValueChange = { value ->
+                                passwordText = value
+                                if (!serverLocked) {
+                                    vm.updateSettings(
+                                        settings.copy(
+                                            webServerAccessPassword = value,
+                                            webServerJwtEnabled = settings.webServerJwtEnabled && value.isNotBlank(),
+                                        )
+                                    )
+                                }
+                            },
+                            stateKey = "web_server_password_${serverLocked}",
+                            enabled = !serverLocked,
+                            label = stringResource(R.string.setting_page_web_server_password),
+                            isSecure = true,
+                            onPendingChange = { passwordPending = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 58.dp),
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsGroup(
+                    title = stringResource(R.string.setting_page_web_server_addresses)
+                ) {
+                    SettingGroupItem(
+                        title = stringResource(R.string.setting_page_web_server_lan_address),
+                        subtitle = lanUrl ?: stringResource(R.string.setting_page_web_server_waiting_for_network),
+                        icon = { Icon(Icons.Rounded.Public, null) },
+                        trailing = {
+                            if (lanUrl != null) {
+                                CopyAddressButton(
+                                    onClick = {
+                                        haptics.perform(HapticPattern.Pop)
+                                        context.writeClipboardText(lanUrl)
+                                    }
                                 )
                             }
                         }
+                    )
 
-                        val localUrl = "http://localhost:$port"
-                        item(
-                            onClick = { copyUrl(localUrl) },
-                            headlineContent = { Text(stringResource(R.string.setting_page_web_server_local_address)) },
-                            supportingContent = { Text(localUrl) },
+                    if (mdnsUrl != null) {
+                        SettingGroupItem(
+                            title = stringResource(R.string.setting_page_web_server_mdns_address),
+                            subtitle = mdnsUrl,
+                            icon = { Icon(Icons.Rounded.Language, null) },
+                            trailing = {
+                                CopyAddressButton(
+                                    onClick = {
+                                        haptics.perform(HapticPattern.Pop)
+                                        context.writeClipboardText(mdnsUrl)
+                                    }
+                                )
+                            }
                         )
                     }
-                    item(
-                        headlineContent = {
+                }
+            }
+
+            if (shouldShowBackgroundWarning) {
+                item {
+                    Card(
+                        shape = AppShapes.CardLarge,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 0.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text(
-                                text = stringResource(R.string.setting_page_web_server_address_note),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                text = stringResource(R.string.setting_page_web_server_background_warning_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
-                        },
-                        supportingContent = {
                             Text(
-                                text = stringResource(R.string.setting_page_web_server_address_note_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = stringResource(R.string.setting_page_web_server_background_warning_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.92f)
                             )
-                        },
-                    )
-                    if (serverState.error != null) {
-                        item(
-                            headlineContent = {
-                                Text(
-                                    text = stringResource(R.string.setting_page_web_server_error),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = serverState.error ?: "",
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
-                        )
+                            TextButton(
+                                onClick = {
+                                    requestBatteryOptimizationExemption()
+                                }
+                            ) {
+                                Text(stringResource(R.string.setting_page_web_server_background_warning_action))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (serverState.error != null) {
+                item {
+                    Card(
+                        shape = AppShapes.CardLarge,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.setting_page_web_server_error),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = serverState.error.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+                            )
+                        }
                     }
                 }
             }
         }
     }
+
+    if (showBackgroundSetupDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showBackgroundSetupDialog = false
+                pendingStart = null
+            },
+            title = {
+                Text(stringResource(R.string.setting_page_web_server_background_setup_title))
+            },
+            text = {
+                Text(stringResource(R.string.setting_page_web_server_background_setup_desc))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBackgroundSetupDialog = false
+                        pendingStart?.let(::requestBackgroundSetupAndStart)
+                    }
+                ) {
+                    Text(stringResource(R.string.setting_page_web_server_background_setup_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showBackgroundSetupDialog = false
+                        pendingStart = null
+                    }
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WebActionButtons(
+    showOpenButton: Boolean,
+    canStopServer: Boolean,
+    serverLoading: Boolean,
+    onPrimaryClick: () -> Unit,
+    onOpenClick: () -> Unit,
+) {
+    val spacing = 10.dp
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        val openWidth = ((maxWidth - spacing) / 2f).coerceAtLeast(0.dp)
+        val primaryTargetWidth = if (showOpenButton) {
+            openWidth
+        } else {
+            maxWidth
+        }
+        val primaryWidth by animateDpAsState(
+            targetValue = primaryTargetWidth,
+            animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+            label = "web_primary_width"
+        )
+        val openAlpha by animateFloatAsState(
+            targetValue = if (showOpenButton) 1f else 0f,
+            animationSpec = spring(dampingRatio = 0.7f, stiffness = 380f),
+            label = "web_open_alpha"
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            WebActionButton(
+                label = stringResource(R.string.setting_page_web_server_open),
+                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                enabled = showOpenButton,
+                onClick = onOpenClick,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(openWidth)
+                    .graphicsLayer {
+                        alpha = openAlpha
+                    }
+            )
+
+            WebActionButton(
+                label = if (canStopServer) {
+                    stringResource(R.string.setting_page_web_server_stop)
+                } else {
+                    stringResource(R.string.setting_page_web_server_start)
+                },
+                icon = if (canStopServer) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                enabled = !serverLoading,
+                loading = serverLoading,
+                hapticPattern = if (canStopServer) HapticPattern.Thud else HapticPattern.Pop,
+                onClick = onPrimaryClick,
+                containerColor = if (canStopServer) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                contentColor = if (canStopServer) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimary
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(primaryWidth)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WebActionButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color,
+    contentColor: Color,
+    loading: Boolean = false,
+    hapticPattern: HapticPattern = HapticPattern.Pop,
+) {
+    val haptics = rememberPremiumHaptics()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.85f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+        label = "web_action_scale"
+    )
+
+    Surface(
+        onClick = {
+            haptics.perform(hapticPattern)
+            onClick()
+        },
+        enabled = enabled,
+        color = containerColor,
+        contentColor = contentColor,
+        shape = AppShapes.ButtonPill,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .height(52.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (loading) {
+                LoadingIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = contentColor,
+                )
+                Box(modifier = Modifier.width(10.dp))
+            } else if (icon != null) {
+                Icon(icon, null, modifier = Modifier.size(18.dp))
+                Box(modifier = Modifier.width(10.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun CopyAddressButton(
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = AppShapes.ButtonPill,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.ContentCopy,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
+private fun WebServerState.statusTextResId(): Int {
+    return when (phase) {
+        WebServerPhase.Idle -> R.string.setting_page_web_server_status_idle
+        WebServerPhase.Starting -> R.string.setting_page_web_server_status_starting
+        WebServerPhase.Running -> R.string.setting_page_web_server_status_running
+        WebServerPhase.Stopping -> R.string.setting_page_web_server_status_stopping
+        WebServerPhase.Error -> R.string.setting_page_web_server_status_error
+    }
+}
+
+private fun Context.isIgnoringBatteryOptimization(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        return true
+    }
+    val powerManager = getSystemService(PowerManager::class.java) ?: return true
+    return powerManager.isIgnoringBatteryOptimizations(packageName)
 }

@@ -1,6 +1,6 @@
 package com.grexlabs.ai.ui.context
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import me.rerere.ui.toast.ToasterState
+import com.grexlabs.ai.ui.components.ui.AppToasterState
 
-val LocalToaster = staticCompositionLocalOf<ToasterState> { error("Not provided") }
+val LocalToaster = staticCompositionLocalOf<AppToasterState> { error("Not provided") }

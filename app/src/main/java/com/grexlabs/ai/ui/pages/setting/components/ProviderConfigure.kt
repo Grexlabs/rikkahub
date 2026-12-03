@@ -1,667 +1,958 @@
 package com.grexlabs.ai.ui.pages.setting.components
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.rerere.ai.provider.Model
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SuggestionChip
+import org.koin.core.parameter.parametersOf
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import org.koin.androidx.compose.koinViewModel
+import androidx.compose.material3.Card
+import androidx.compose.material3.SuggestionChipDefaults
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import com.grexlabs.ai.ui.components.ui.HapticSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import me.rerere.ui.toast.ToastType
-import me.rerere.ai.provider.ClaudePromptCacheTtl
-import me.rerere.ai.provider.ProviderSetting
-import me.rerere.ai.provider.ProviderQuota
-import me.rerere.ai.provider.UsageWindow
-import me.rerere.ai.provider.supportsQuota
-import com.grexlabs.ai.R
-import com.grexlabs.ai.data.ai.account.AccountLoginStatus
-import com.grexlabs.ai.data.ai.account.ChatGPTAuth
-import me.rerere.oauth.CustomTabsOAuthAuthorizationLauncher
-import com.grexlabs.ai.data.ai.account.ProviderAccountManager
-import com.grexlabs.ai.data.datastore.DEFAULT_PROVIDERS
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Cancel01
-import me.rerere.hugeicons.stroke.DashboardSpeed02
-import me.rerere.hugeicons.stroke.FileImport
-import me.rerere.hugeicons.stroke.Login03
-import me.rerere.hugeicons.stroke.Logout03
-import me.rerere.hugeicons.stroke.Refresh03
-import me.rerere.hugeicons.stroke.UserCircle
-import me.rerere.hugeicons.stroke.View
-import me.rerere.hugeicons.stroke.ViewOff
-import com.grexlabs.ai.ui.components.ai.longLabel
-import com.grexlabs.ai.ui.components.ai.rememberProviderQuota
-import com.grexlabs.ai.ui.components.ui.CardGroup
-import com.grexlabs.ai.ui.components.ui.CardGroupIcon
-import com.grexlabs.ai.ui.components.ui.CardGroupScope
-import com.grexlabs.ai.ui.components.ui.ConnectedChoiceButtons
-import com.grexlabs.ai.ui.components.ui.ConnectedChoiceLabel
-import com.grexlabs.ai.ui.components.ui.switchItem
-import com.grexlabs.ai.ui.context.LocalToaster
-import com.grexlabs.ai.ui.theme.JetbrainsMono
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.koin.compose.koinInject
-import com.grexlabs.ai.utils.toMessageTimeString
-import java.time.LocalDateTime
-import java.time.ZoneId
-import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
+import com.grexlabs.ai.ui.components.ui.ToastType
+import me.rerere.ai.provider.OpenAICompatibilityMode
+import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.ReasoningRequestBehavior
+import me.rerere.ai.provider.withComfyDefaults
+import com.grexlabs.ai.R
+import com.grexlabs.ai.ui.context.LocalToaster
+import com.grexlabs.ai.ui.pages.assistant.detail.CustomBodies
+import com.grexlabs.ai.ui.components.ui.DebouncedTextField
+import com.grexlabs.ai.ui.components.ui.AutoSaveIndicator
+import com.grexlabs.ai.ui.theme.AppShapes
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.layout.size
+import com.grexlabs.ai.ui.components.ui.ProviderIcon
+import com.grexlabs.ai.ui.components.ui.lobeHubIconUri
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+import com.grexlabs.ai.utils.ImageUtils
+import me.rerere.common.http.replaceUrlEncodedPathOrNull
+import me.rerere.common.http.urlPartsOrNull
+import java.nio.charset.Charset
 import kotlin.reflect.KClass
-import kotlin.time.toJavaInstant
 
 @Composable
 fun ProviderConfigure(
     provider: ProviderSetting,
     modifier: Modifier = Modifier,
-    allowTypeSwitch: Boolean = false,
+    showSavingIndicator: Boolean = false,
+    showEnabledToggle: Boolean = true,
+    showProviderTypeSelector: Boolean = true,
+    enabledToggleEnabled: Boolean = true,
+    enabledSupportingText: String? = null,
     onEdit: (provider: ProviderSetting) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val iconPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val extension = iconFileExtension(context, uri)
+            val copiedUri = withContext(Dispatchers.IO) {
+                ImageUtils.copyImageToInternalStorage(
+                    context = context,
+                    sourceUri = uri,
+                    fileName = "provider_icon_${provider.id}.$extension",
+                )
+            }
+            copiedUri?.let { iconUri ->
+                onEdit(provider.copyProvider(customIconUri = iconUri.toString()))
+            }
+        }
+    }
+
     Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
     ) {
-        provider.description()
-
-        CardGroup {
-            // 提供商创建后类型就定死了，只有模型的提供商覆盖可以换类型
-            if (allowTypeSwitch) {
-                formItem {
-                    ConnectedChoiceButtons(
-                        options = ProviderSetting.Types,
-                        selected = provider::class,
-                        onSelect = { onEdit(provider.convertTo(it)) },
-                    ) { type, selected ->
-                        ConnectedChoiceLabel(text = type.simpleName ?: "", selected = selected)
+        // 1. Enable/Disable Toggle with text
+        if (showEnabledToggle) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (provider.enabled) {
+                            stringResource(id = R.string.setting_provider_page_enabled)
+                        } else {
+                            stringResource(id = R.string.setting_provider_page_disabled)
+                        },
+                    )
+                    enabledSupportingText?.let { supportingText ->
+                        Text(
+                            text = supportingText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+                AutoSaveIndicator(visible = showSavingIndicator)
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(12.dp))
+                HapticSwitch(
+                    checked = provider.enabled,
+                    enabled = enabledToggleEnabled,
+                    onCheckedChange = { enabled ->
+                        val updated = when (provider) {
+                            is ProviderSetting.OpenAI -> provider.copy(enabled = enabled)
+                            is ProviderSetting.Google -> provider.copy(enabled = enabled)
+                            is ProviderSetting.Claude -> provider.copy(enabled = enabled)
+                            is ProviderSetting.ComfyUI -> provider.copy(enabled = enabled)
+                            is ProviderSetting.LiteRtLocal -> provider.copy(enabled = enabled)
+
+                            is ProviderSetting.DrawFreeAai -> provider.copy(enabled = enabled)
+                        }
+                        onEdit(updated)
+                    }
+                )
             }
-            switchItem(
-                checked = provider.enabled,
-                onCheckedChange = { onEdit(provider.copyProvider(enabled = it)) },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_enable)) },
+        } else if (showSavingIndicator) {
+            AutoSaveIndicator(visible = true)
+        }
+
+        // 2. Type selector (for non-built-in remote providers)
+        if (showProviderTypeSelector && !provider.builtIn && provider !is ProviderSetting.ComfyUI) {
+            ProviderTypeSelector(
+                selectedType = provider::class,
+                onTypeSelected = { type ->
+                    onEdit(provider.convertTo(type))
+                }
             )
         }
 
-        when (provider) {
-            is ProviderSetting.OpenAI -> ProviderConfigureOpenAI(provider, onEdit)
-            is ProviderSetting.Google -> ProviderConfigureGoogle(provider, onEdit)
-            is ProviderSetting.Claude -> ProviderConfigureClaude(provider, onEdit)
-            is ProviderSetting.ChatGPT -> ProviderConfigureAccount(
-                provider = provider,
-                onEdit = onEdit,
-                serviceName = "ChatGPT",
-                plan = provider.credential?.plan?.let { "ChatGPT ${ChatGPTAuth.planDisplayName(it)}" },
-                disclaimer = stringResource(R.string.setting_provider_page_chatgpt_disclaimer),
-            )
+        // 3. Name field with catalog icon preview
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            CustomIconSelector(
+                customIconUri = provider.customIconUri,
+                onPickFile = {
+                    iconPickerLauncher.launch(arrayOf("image/*", "image/svg+xml"))
+                },
+                onPickLobeHubIcon = { slug ->
+                    onEdit(provider.copyProvider(customIconUri = lobeHubIconUri(slug)))
+                },
+                onReset = {
+                    onEdit(provider.copyProvider(customIconUri = null))
+                },
+            ) { iconModifier ->
+                ProviderIcon(
+                    provider = provider,
+                    modifier = iconModifier,
+                )
+            }
+            DebouncedTextField(
+                value = provider.name,
+                onValueChange = { newName ->
+                    val updated = when (provider) {
+                        is ProviderSetting.OpenAI -> provider.copy(name = newName)
+                        is ProviderSetting.Google -> provider.copy(name = newName)
+                        is ProviderSetting.Claude -> provider.copy(name = newName)
+                        is ProviderSetting.ComfyUI -> provider.copy(name = newName)
+                        is ProviderSetting.LiteRtLocal -> provider.copy(name = newName)
 
-            is ProviderSetting.Grok -> ProviderConfigureAccount(
-                provider = provider,
-                onEdit = onEdit,
-                serviceName = "Grok",
-                plan = null,
-                disclaimer = stringResource(R.string.setting_provider_page_grok_disclaimer),
+                        is ProviderSetting.DrawFreeAai -> provider.copy(name = newName)
+                    }
+                    onEdit(updated)
+                },
+                enabled = true,
+                stateKey = "provider_name_${provider.id}",
+                label = stringResource(id = R.string.setting_provider_page_name),
+                modifier = Modifier.weight(1f),
             )
+        }
+
+        // 4. Provider-specific configuration
+        when (provider) {
+            is ProviderSetting.OpenAI -> {
+                ProviderConfigureOpenAI(provider, onEdit)
+            }
+
+            is ProviderSetting.Google -> {
+                ProviderConfigureGoogle(provider, onEdit)
+            }
+
+            is ProviderSetting.Claude -> {
+                ProviderConfigureClaude(provider, onEdit)
+            }
+
+            is ProviderSetting.ComfyUI -> {
+                ProviderConfigureComfyUI(provider, onEdit)
+            }
+
+            is ProviderSetting.LiteRtLocal -> Unit // configured via the dedicated on-device screen
+
+
+            is ProviderSetting.DrawFreeAai -> Unit // configured via the dedicated on-device screen
         }
     }
 }
 
-fun ProviderSetting.convertTo(type: KClass<out ProviderSetting>): ProviderSetting {
-    if (this::class == type) return this
+@Composable
+private fun ProviderTypeSelector(
+    selectedType: KClass<out ProviderSetting>,
+    onTypeSelected: (KClass<out ProviderSetting>) -> Unit
+) {
+    val haptics = rememberPremiumHaptics()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy((-1).dp)
+    ) {
+        ProviderSetting.Types.forEachIndexed { index, type ->
+            val selected = selectedType == type
+            val interactionSource = remember(type) { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                targetValue = if (isPressed) 0.96f else 1f,
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+                label = "provider_type_scale"
+            )
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    Color.Transparent
+                },
+                animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
+                label = "provider_type_container"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
+                label = "provider_type_content"
+            )
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .zIndex(if (selected) 1f else 0f)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .selectable(
+                        selected = selected,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.RadioButton,
+                        onClick = {
+                            haptics.perform(HapticPattern.Pop)
+                            if (!selected) {
+                                onTypeSelected(type)
+                            }
+                        }
+                    ),
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = ProviderSetting.Types.size
+                ),
+                color = containerColor,
+                contentColor = contentColor,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                    }
+                    Text(
+                        text = type.simpleName ?: "",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                }
+            }
+        }
+    }
+}
 
-    // 账号凭据不能带到可以自填地址的类型上，从账号类转过来时 key、地址和额度查询都用目标类型的默认值
-    val source = this as? ProviderSetting.ApiKey
-    val apiKey = source?.apiKey.orEmpty()
+/**
+ * Convert a provider to a different type while preserving all common properties.
+ */
+fun ProviderSetting.convertTo(type: KClass<out ProviderSetting>): ProviderSetting {
+    if (this::class == type) {
+        return this
+    }
+
+    val convertedName = convertProviderNameTo(type)
+    val apiKey = when (this) {
+        is ProviderSetting.OpenAI -> this.apiKey
+        is ProviderSetting.Google -> this.apiKey
+        is ProviderSetting.Claude -> this.apiKey
+        is ProviderSetting.ComfyUI -> ""
+        is ProviderSetting.LiteRtLocal -> ""
+
+        is ProviderSetting.DrawFreeAai -> ""
+    }
+
+    val sourceBaseUrl = when (this) {
+        is ProviderSetting.OpenAI -> this.baseUrl
+        is ProviderSetting.Google -> this.baseUrl
+        is ProviderSetting.Claude -> this.baseUrl
+        is ProviderSetting.ComfyUI -> this.baseUrl
+        else -> ""
+    }
     val targetDefaultBaseUrl = when (type) {
         ProviderSetting.OpenAI::class -> ProviderSetting.OpenAI().baseUrl
         ProviderSetting.Google::class -> ProviderSetting.Google().baseUrl
         ProviderSetting.Claude::class -> ProviderSetting.Claude().baseUrl
-        else -> error("Unsupported provider type: $type")
+        ProviderSetting.ComfyUI::class -> ProviderSetting.ComfyUI().baseUrl
+        else -> return this
     }
-    val convertedBaseUrl = source?.baseUrl?.convertToTargetBaseUrl(targetDefaultBaseUrl) ?: targetDefaultBaseUrl
+    val convertedBaseUrl = sourceBaseUrl.convertToTargetBaseUrl(targetDefaultBaseUrl)
 
-    val converted: ProviderSetting.ApiKey = when (type) {
+    return when (type) {
         ProviderSetting.OpenAI::class -> ProviderSetting.OpenAI(
-            id = this.id, enabled = this.enabled, name = this.name, models = this.models,
-            customHeaders = this.customHeaders, builtIn = this.builtIn,
-            description = this.description, shortDescription = this.shortDescription,
-            apiKey = apiKey, baseUrl = convertedBaseUrl
+            id = this.id,
+            enabled = this.enabled,
+            name = convertedName,
+            models = this.models,
+            proxy = this.proxy,
+            balanceOption = this.balanceOption,
+            tags = this.tags,
+            customIconUri = this.customIconUri,
+            builtIn = this.builtIn,
+            apiKey = apiKey,
+            apiKeyPool = this.apiKeyPool,
+            keyPoolConfig = this.keyPoolConfig,
+            baseUrl = convertedBaseUrl,
+            chatCompletionsPath = if (this is ProviderSetting.OpenAI) this.chatCompletionsPath else ProviderSetting.OpenAI().chatCompletionsPath,
+            useResponseApi = if (this is ProviderSetting.OpenAI) this.useResponseApi else false,
+            reasoningBehavior = if (this is ProviderSetting.OpenAI) this.reasoningBehavior else null,
+            streamOptionsMode = if (this is ProviderSetting.OpenAI) this.streamOptionsMode else OpenAICompatibilityMode.AUTO,
+            imageResponseModalitiesMode = if (this is ProviderSetting.OpenAI) this.imageResponseModalitiesMode else OpenAICompatibilityMode.AUTO,
+            reasoningContentReplayMode = if (this is ProviderSetting.OpenAI) this.reasoningContentReplayMode else OpenAICompatibilityMode.AUTO,
+            promptCacheMode = if (this is ProviderSetting.OpenAI) this.promptCacheMode else OpenAICompatibilityMode.AUTO,
         )
+
         ProviderSetting.Google::class -> ProviderSetting.Google(
-            id = this.id, enabled = this.enabled, name = this.name, models = this.models,
-            customHeaders = this.customHeaders, builtIn = this.builtIn,
-            description = this.description, shortDescription = this.shortDescription,
-            apiKey = apiKey, baseUrl = convertedBaseUrl
+            id = this.id,
+            enabled = this.enabled,
+            name = convertedName,
+            models = this.models,
+            proxy = this.proxy,
+            balanceOption = this.balanceOption,
+            tags = this.tags,
+            customIconUri = this.customIconUri,
+            builtIn = this.builtIn,
+            apiKey = apiKey,
+            apiKeyPool = this.apiKeyPool,
+            keyPoolConfig = this.keyPoolConfig,
+            baseUrl = convertedBaseUrl,
+            vertexAI = if (this is ProviderSetting.Google) this.vertexAI else false,
+            privateKey = if (this is ProviderSetting.Google) this.privateKey else ProviderSetting.Google().privateKey,
+            serviceAccountEmail = if (this is ProviderSetting.Google) this.serviceAccountEmail else ProviderSetting.Google().serviceAccountEmail,
+            location = if (this is ProviderSetting.Google) this.location else ProviderSetting.Google().location,
+            projectId = if (this is ProviderSetting.Google) this.projectId else ProviderSetting.Google().projectId
         )
+
         ProviderSetting.Claude::class -> ProviderSetting.Claude(
-            id = this.id, enabled = this.enabled, name = this.name, models = this.models,
-            customHeaders = this.customHeaders, builtIn = this.builtIn,
-            description = this.description, shortDescription = this.shortDescription,
-            apiKey = apiKey, baseUrl = convertedBaseUrl
+            id = this.id,
+            enabled = this.enabled,
+            name = convertedName,
+            models = this.models,
+            proxy = this.proxy,
+            balanceOption = this.balanceOption,
+            tags = this.tags,
+            customIconUri = this.customIconUri,
+            builtIn = this.builtIn,
+            apiKey = apiKey,
+            apiKeyPool = this.apiKeyPool,
+            keyPoolConfig = this.keyPoolConfig,
+            baseUrl = convertedBaseUrl
         )
-        else -> error("Unsupported provider type: $type")
+
+        ProviderSetting.ComfyUI::class -> ProviderSetting.ComfyUI(
+            id = this.id,
+            enabled = this.enabled,
+            name = convertedName,
+            models = this.models.map { it.withComfyDefaults() },
+            proxy = this.proxy,
+            balanceOption = this.balanceOption,
+            tags = this.tags,
+            customIconUri = this.customIconUri,
+            builtIn = this.builtIn,
+            baseUrl = if (this is ProviderSetting.ComfyUI) this.baseUrl else convertedBaseUrl,
+            workflowJson = if (this is ProviderSetting.ComfyUI) this.workflowJson else "",
+            promptNodeId = if (this is ProviderSetting.ComfyUI) this.promptNodeId else "",
+            promptInputName = if (this is ProviderSetting.ComfyUI) this.promptInputName else "text",
+            modelNodeId = if (this is ProviderSetting.ComfyUI) this.modelNodeId else "",
+            modelInputName = if (this is ProviderSetting.ComfyUI) this.modelInputName else "ckpt_name",
+        )
+
+        else -> this
     }
-    // 沿用用户配的额度查询
-    return source?.let { converted.withQuotaQuery(it.quotaQuery) } ?: converted
 }
 
-internal fun ProviderSetting.ApiKey.defaultBaseUrlForReset(): String {
-    val defaultProvider = DEFAULT_PROVIDERS.find { it.id == id }
-    if (defaultProvider is ProviderSetting.ApiKey && defaultProvider::class == this::class) {
-        return defaultProvider.baseUrl
+private fun ProviderSetting.convertProviderNameTo(type: KClass<out ProviderSetting>): String {
+    val currentDefaultName = this::class.defaultProviderName()
+    val targetDefaultName = type.defaultProviderName()
+    return if (name.isBlank() || name == currentDefaultName) {
+        targetDefaultName
+    } else {
+        name
     }
+}
+
+private fun KClass<out ProviderSetting>.defaultProviderName(): String {
     return when (this) {
-        is ProviderSetting.OpenAI -> ProviderSetting.OpenAI().baseUrl
-        is ProviderSetting.Google -> ProviderSetting.Google().baseUrl
-        is ProviderSetting.Claude -> ProviderSetting.Claude().baseUrl
-    }
-}
-
-internal fun ProviderSetting.ApiKey.isUsingDefaultBaseUrl(): Boolean = baseUrl == defaultBaseUrlForReset()
-
-// 地址不是默认值时，输入框右侧出现的恢复默认按钮
-private fun resetBaseUrlButton(
-    provider: ProviderSetting.ApiKey,
-    onReset: () -> Unit,
-): (@Composable () -> Unit)? {
-    if (provider.isUsingDefaultBaseUrl()) return null
-    return {
-        IconButton(onClick = onReset) {
-            Icon(
-                imageVector = HugeIcons.Refresh03,
-                contentDescription = stringResource(R.string.setting_model_page_reset_to_default),
-            )
-        }
+        ProviderSetting.OpenAI::class -> ProviderSetting.OpenAI().name
+        ProviderSetting.Google::class -> ProviderSetting.Google().name
+        ProviderSetting.Claude::class -> ProviderSetting.Claude().name
+        ProviderSetting.ComfyUI::class -> ProviderSetting.ComfyUI().name
+        else -> simpleName.orEmpty()
     }
 }
 
 private fun String.convertToTargetBaseUrl(targetDefaultBaseUrl: String): String {
-    val sourceUrl = this.toHttpUrlOrNull() ?: return this
-    val sourceHost = sourceUrl.host.lowercase()
-    if (sourceHost in OFFICIAL_PROVIDER_HOSTS) return targetDefaultBaseUrl
-    val targetUrl = targetDefaultBaseUrl.toHttpUrlOrNull() ?: return this
+    val sourceUrl = this.urlPartsOrNull() ?: return this
+    val sourceHost = sourceUrl.host
+    if (sourceHost in OFFICIAL_PROVIDER_HOSTS) {
+        return targetDefaultBaseUrl
+    }
+
+    val targetUrl = targetDefaultBaseUrl.urlPartsOrNull() ?: return this
     val convertedPath = sourceUrl.encodedPath.convertToTargetPath(targetUrl.encodedPath)
-    return sourceUrl.newBuilder().encodedPath(convertedPath).build().toString()
+    return this.replaceUrlEncodedPathOrNull(convertedPath) ?: this
 }
 
 private fun String.convertToTargetPath(targetPath: String): String {
     val source = this.normalizePath()
     val target = targetPath.normalizePath()
+
     val replaced = when {
         source.lowercase().endsWith(V1_BETA_SUFFIX) -> source.dropLast(V1_BETA_SUFFIX.length) + target
         source.lowercase().endsWith(V1_SUFFIX) -> source.dropLast(V1_SUFFIX.length) + target
         source.isBlank() -> target
         else -> source + target
     }
+
     return replaced.normalizePath()
 }
 
 private fun String.normalizePath(): String {
     val value = this.trim()
-    if (value.isEmpty() || value == "/") return ""
+    if (value.isEmpty() || value == "/") {
+        return ""
+    }
     val path = if (value.startsWith("/")) value else "/$value"
     return path.trimEnd('/')
 }
-
-private fun String.isValidBaseUrl(): Boolean = this.toHttpUrlOrNull() != null
 
 private const val OPENAI_OFFICIAL_HOST = "api.openai.com"
 private const val GOOGLE_OFFICIAL_HOST = "generativelanguage.googleapis.com"
 private const val CLAUDE_OFFICIAL_HOST = "api.anthropic.com"
 private const val V1_SUFFIX = "/v1"
 private const val V1_BETA_SUFFIX = "/v1beta"
+
 private val OFFICIAL_PROVIDER_HOSTS = setOf(
     OPENAI_OFFICIAL_HOST,
     GOOGLE_OFFICIAL_HOST,
     CLAUDE_OFFICIAL_HOST
 )
 
-// 标题在上、输入框在下的表单项；secret 为 true 时默认遮住内容，右侧是显示/隐藏按钮
-private fun CardGroupScope.textFieldItem(
-    @StringRes label: Int,
-    value: String,
-    onValueChange: (String) -> Unit,
-    enabled: Boolean = true,
-    isError: Boolean = false,
-    secret: Boolean = false,
-    minLines: Int = 1,
-    maxLines: Int = Int.MAX_VALUE,
-    monospace: Boolean = false,
-    supportingText: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null,
-) = formItem(
-    headlineContent = { Text(stringResource(label)) },
+@Composable
+private fun ColumnScope.ProviderConfigureComfyUI(
+    provider: ProviderSetting.ComfyUI,
+    onEdit: (provider: ProviderSetting.ComfyUI) -> Unit
 ) {
-    var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        enabled = enabled,
-        isError = isError,
-        minLines = minLines,
-        maxLines = maxLines,
-        textStyle = if (monospace) {
-            MaterialTheme.typography.bodySmall.copy(fontFamily = JetbrainsMono)
-        } else LocalTextStyle.current,
-        supportingText = supportingText,
-        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-        trailingIcon = if (secret) {
-            {
-                IconButton(onClick = { visible = !visible }) {
-                    Icon(if (visible) HugeIcons.ViewOff else HugeIcons.View, contentDescription = null)
-                }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val latestProvider by rememberUpdatedState(provider)
+    val haptics = rememberPremiumHaptics()
+    var showAdvancedMapping by remember(provider.id) {
+        mutableStateOf(provider.promptNodeId.isNotBlank() || provider.modelNodeId.isNotBlank())
+    }
+    val workflowLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val workflow = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.readBytes().toString(Charset.forName("UTF-8"))
+                }.orEmpty()
             }
-        } else trailingIcon,
+            if (workflow.isNotBlank()) {
+                onEdit(latestProvider.copy(workflowJson = workflow))
+            }
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppShapes.CardMedium,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.setting_provider_page_comfyui_setup_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(R.string.setting_provider_page_comfyui_setup_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+            )
+        }
+    }
+
+    DebouncedTextField(
+        value = provider.baseUrl,
+        onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
+        stateKey = "comfyui_base_url_${provider.id}",
+        label = stringResource(R.string.setting_provider_page_comfyui_server_url),
+        modifier = Modifier.fillMaxWidth(),
     )
+
+    Button(
+        onClick = {
+            haptics.perform(HapticPattern.Pop)
+            workflowLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppShapes.ButtonPill,
+    ) {
+        Text(stringResource(R.string.setting_provider_page_comfyui_import_workflow))
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppShapes.CardMedium,
+        color = if (provider.workflowJson.isBlank()) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        },
+        contentColor = if (provider.workflowJson.isBlank()) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        },
+    ) {
+        Text(
+            text = stringResource(
+                if (provider.workflowJson.isBlank()) {
+                    R.string.setting_provider_page_comfyui_workflow_missing
+                } else {
+                    R.string.setting_provider_page_comfyui_workflow_ready
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(14.dp),
+        )
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.setting_provider_page_comfyui_advanced_mapping),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.setting_provider_page_comfyui_advanced_mapping_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HapticSwitch(
+            checked = showAdvancedMapping,
+            onCheckedChange = { showAdvancedMapping = it },
+        )
+    }
+
+    if (showAdvancedMapping) {
+        DebouncedTextField(
+            value = provider.promptNodeId,
+            onValueChange = { onEdit(provider.copy(promptNodeId = it.trim())) },
+            stateKey = "comfyui_prompt_node_${provider.id}",
+            label = stringResource(R.string.setting_provider_page_comfyui_prompt_node),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        DebouncedTextField(
+            value = provider.promptInputName,
+            onValueChange = { onEdit(provider.copy(promptInputName = it.trim())) },
+            stateKey = "comfyui_prompt_input_${provider.id}",
+            label = stringResource(R.string.setting_provider_page_comfyui_prompt_input),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        DebouncedTextField(
+            value = provider.modelNodeId,
+            onValueChange = { onEdit(provider.copy(modelNodeId = it.trim())) },
+            stateKey = "comfyui_model_node_${provider.id}",
+            label = stringResource(R.string.setting_provider_page_comfyui_model_node),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        DebouncedTextField(
+            value = provider.modelInputName,
+            onValueChange = { onEdit(provider.copy(modelInputName = it.trim())) },
+            stateKey = "comfyui_model_input_${provider.id}",
+            label = stringResource(R.string.setting_provider_page_comfyui_model_input),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
-private fun CardGroupScope.nameItem(
-    provider: ProviderSetting,
-    onEdit: (ProviderSetting) -> Unit,
-) = textFieldItem(
-    label = R.string.setting_provider_page_name,
-    value = provider.name,
-    onValueChange = { onEdit(provider.copyProvider(name = it)) },
-)
-
-private fun CardGroupScope.apiKeyItem(
-    apiKey: String,
-    onValueChange: (String) -> Unit,
-) = textFieldItem(
-    label = R.string.setting_provider_page_api_key,
-    value = apiKey,
-    onValueChange = { onValueChange(it.trim()) },
-    secret = true,
-    maxLines = 3,
-)
-
 @Composable
-private fun ProviderConfigureOpenAI(
+private fun ColumnScope.ProviderConfigureOpenAI(
     provider: ProviderSetting.OpenAI,
-    onEdit: (provider: ProviderSetting) -> Unit
+    onEdit: (provider: ProviderSetting.OpenAI) -> Unit
 ) {
+    val latestProvider by rememberUpdatedState(provider)
     val toaster = LocalToaster.current
-    val responseAPIWarning = stringResource(R.string.setting_provider_page_response_api_warning)
 
-    CardGroup {
-        nameItem(provider, onEdit)
-        apiKeyItem(provider.apiKey) { onEdit(provider.copy(apiKey = it)) }
-        textFieldItem(
-            label = R.string.setting_provider_page_api_base_url,
-            value = provider.baseUrl,
-            onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
-            isError = provider.baseUrl.isNotBlank() && !provider.baseUrl.isValidBaseUrl(),
-            trailingIcon = resetBaseUrlButton(provider) {
-                onEdit(provider.copy(baseUrl = provider.defaultBaseUrlForReset()))
-            },
-        )
-        textFieldItem(
-            label = R.string.setting_provider_page_api_path,
-            value = if (provider.useResponseApi) provider.responsesPath else provider.chatCompletionsPath,
-            onValueChange = {
-                onEdit(
-                    if (provider.useResponseApi) {
-                        provider.copy(responsesPath = it.trim())
-                    } else {
-                        provider.copy(chatCompletionsPath = it.trim())
-                    }
-                )
-            },
+    ApiKeyPoolButton(
+        provider = provider,
+        onEdit = { onEdit(it as ProviderSetting.OpenAI) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    DebouncedTextField(
+        value = provider.baseUrl,
+        onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
+        stateKey = "openai_base_url_${provider.id}",
+        label = stringResource(id = R.string.setting_provider_page_api_base_url),
+        modifier = Modifier.fillMaxWidth(),
+    )
+
+    if (!provider.useResponseApi) {
+        DebouncedTextField(
+            value = provider.chatCompletionsPath,
+            onValueChange = { onEdit(provider.copy(chatCompletionsPath = it.trim())) },
+            stateKey = "openai_path_${provider.id}",
+            label = stringResource(id = R.string.setting_provider_page_api_path),
+            modifier = Modifier.fillMaxWidth(),
             enabled = !provider.builtIn,
         )
     }
 
-    CardGroup {
-        switchItem(
+    Row(
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(id = R.string.setting_provider_page_response_api), modifier = Modifier.weight(1f))
+        val responseAPIWarning = stringResource(id = R.string.setting_provider_page_response_api_warning)
+        Checkbox(
             checked = provider.useResponseApi,
             onCheckedChange = {
                 onEdit(provider.copy(useResponseApi = it))
-                if (it && provider.baseUrl.toHttpUrlOrNull()?.host != "api.openai.com") {
-                    toaster.show(message = responseAPIWarning, type = ToastType.Warning)
+
+                if(it && provider.baseUrl.urlPartsOrNull()?.host != "api.openai.com") {
+                    toaster.show(
+                        message = responseAPIWarning,
+                        type = ToastType.Warning
+                    )
                 }
-            },
-            headlineContent = { Text(stringResource(R.string.setting_provider_page_response_api)) },
-        )
-        switchItem(
-            checked = provider.includeHistoryReasoning,
-            onCheckedChange = { onEdit(provider.copy(includeHistoryReasoning = it)) },
-            headlineContent = { Text(stringResource(R.string.setting_provider_page_include_history_reasoning)) },
+            }
         )
     }
 }
 
-// 账号类提供商：登录状态、用量和说明
-@Composable
-private fun ProviderConfigureAccount(
-    provider: ProviderSetting.Account,
-    onEdit: (provider: ProviderSetting) -> Unit,
-    serviceName: String,
-    plan: String?,
-    disclaimer: String,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val accountManager = koinInject<ProviderAccountManager>()
-    val loginStatus by accountManager.loginStatus.collectAsStateWithLifecycle()
-    val status = loginStatus[provider.id]
-    val credential = provider.credential
-
-    CardGroup {
-        nameItem(provider, onEdit)
+private fun iconFileExtension(context: android.content.Context, uri: android.net.Uri): String {
+    val mimeType = context.contentResolver.getType(uri)?.lowercase()
+    return when {
+        mimeType == "image/svg+xml" -> "svg"
+        mimeType == "image/png" -> "png"
+        mimeType == "image/jpeg" -> "jpg"
+        mimeType == "image/webp" -> "webp"
+        !mimeType.isNullOrBlank() -> android.webkit.MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(mimeType)
+            ?.takeIf { it.isNotBlank() }
+            ?: "png"
+        else -> uri.lastPathSegment
+            ?.substringAfterLast('.', missingDelimiterValue = "")
+            ?.takeIf { it.length in 2..5 }
+            ?: "png"
     }
+}
 
-    CardGroup(title = { Text(stringResource(R.string.setting_provider_page_account)) }) {
-        if (credential != null) {
-            item(
-                leadingContent = { CardGroupIcon(HugeIcons.UserCircle) },
-                supportingContent = plan?.let { { Text(it) } },
-                headlineContent = { Text(credential.email ?: stringResource(R.string.setting_provider_page_signed_in)) },
-            )
-            item(
-                onClick = { scope.launch { accountManager.logout(provider.id) } },
-                leadingContent = {
-                    CardGroupIcon(
-                        icon = HugeIcons.Logout03,
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_sign_out)) },
-            )
-        } else if (status is AccountLoginStatus.DeviceCode) {
-            item(
-                onClick = { CustomTabsOAuthAuthorizationLauncher.launch(context, status.verificationUrl) },
-                leadingContent = { ContainedLoadingIndicator(modifier = Modifier.size(40.dp)) },
-                overlineContent = { Text(stringResource(R.string.setting_provider_page_device_code_hint)) },
-                supportingContent = { Text(stringResource(R.string.setting_provider_page_device_code_reopen)) },
-                headlineContent = {
-                    Text(
-                        text = status.userCode,
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                        fontFamily = JetbrainsMono,
-                    )
-                },
-            )
-            item(
-                onClick = { accountManager.cancelLogin(provider.id) },
-                leadingContent = { CardGroupIcon(HugeIcons.Cancel01) },
-                headlineContent = { Text(stringResource(R.string.cancel)) },
-            )
-        } else if (status == AccountLoginStatus.Authorizing) {
-            item(
-                onClick = { accountManager.cancelLogin(provider.id) },
-                leadingContent = { ContainedLoadingIndicator(modifier = Modifier.size(40.dp)) },
-                supportingContent = { Text(stringResource(R.string.setting_provider_page_waiting_authorization_desc)) },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_waiting_authorization)) },
-            )
-        } else {
-            item(
-                onClick = { accountManager.startLogin(provider.id, context) },
-                leadingContent = { CardGroupIcon(HugeIcons.Login03) },
-                supportingContent = (status as? AccountLoginStatus.Failed)?.let { failed ->
-                    { Text(failed.message, color = MaterialTheme.colorScheme.error) }
-                },
-                trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_sign_in_with, serviceName)) },
-            )
+@Composable
+private fun OpenAICompatibilityModeSetting(
+    label: String,
+    selected: OpenAICompatibilityMode,
+    onSelected: (OpenAICompatibilityMode) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        val modes = OpenAICompatibilityMode.entries
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            modes.forEachIndexed { index, mode ->
+                SegmentedButton(
+                    selected = selected == mode,
+                    onClick = { onSelected(mode) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                    label = {
+                        Text(
+                            when (mode) {
+                                OpenAICompatibilityMode.AUTO -> stringResource(R.string.setting_provider_page_compatibility_auto)
+                                OpenAICompatibilityMode.ENABLED -> stringResource(R.string.setting_provider_page_compatibility_on)
+                                OpenAICompatibilityMode.DISABLED -> stringResource(R.string.setting_provider_page_compatibility_off)
+                            }
+                        )
+                    },
+                )
+            }
         }
     }
+}
 
-    if (provider.supportsQuota) {
-        AccountUsage(provider)
+@Composable
+private fun ReasoningBehaviorEditor(
+    behavior: ReasoningRequestBehavior,
+    onChange: (ReasoningRequestBehavior) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ReasoningBodiesSection(
+            title = stringResource(R.string.reasoning_off),
+            bodies = behavior.off,
+            onUpdate = { onChange(behavior.copy(off = it)) },
+        )
+        ReasoningBodiesSection(
+            title = stringResource(R.string.reasoning_auto),
+            bodies = behavior.auto,
+            onUpdate = { onChange(behavior.copy(auto = it)) },
+        )
+        ReasoningBodiesSection(
+            title = stringResource(R.string.reasoning_light),
+            bodies = behavior.low,
+            onUpdate = { onChange(behavior.copy(low = it)) },
+        )
+        ReasoningBodiesSection(
+            title = stringResource(R.string.reasoning_medium),
+            bodies = behavior.medium,
+            onUpdate = { onChange(behavior.copy(medium = it)) },
+        )
+        ReasoningBodiesSection(
+            title = stringResource(R.string.reasoning_heavy),
+            bodies = behavior.high,
+            onUpdate = { onChange(behavior.copy(high = it)) },
+        )
     }
+}
 
-    Text(
-        text = disclaimer,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp),
+@Composable
+private fun ReasoningBodiesSection(
+    title: String,
+    bodies: List<me.rerere.ai.provider.CustomBody>,
+    onUpdate: (List<me.rerere.ai.provider.CustomBody>) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        CustomBodies(customBodies = bodies, onUpdate = onUpdate)
+    }
+}
+
+@Composable
+private fun ColumnScope.ProviderConfigureClaude(
+    provider: ProviderSetting.Claude,
+    onEdit: (provider: ProviderSetting.Claude) -> Unit
+) {
+    val latestProvider by rememberUpdatedState(provider)
+
+    ApiKeyPoolButton(
+        provider = provider,
+        onEdit = { onEdit(it as ProviderSetting.Claude) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    DebouncedTextField(
+        value = provider.baseUrl,
+        onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
+        stateKey = "claude_base_url_${provider.id}",
+        label = stringResource(id = R.string.setting_provider_page_api_base_url),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
-// 订阅用量：每个窗口一条进度和重置时间
 @Composable
-private fun AccountUsage(provider: ProviderSetting.Account) {
-    val result = rememberProviderQuota(provider)
-    val limits = result?.getOrNull() as? ProviderQuota.UsageLimits
-    CardGroup(title = { Text(stringResource(R.string.setting_provider_page_usage)) }) {
-        when {
-            result == null -> item(
-                leadingContent = { ContainedLoadingIndicator(modifier = Modifier.size(40.dp)) },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_usage_loading)) },
-            )
-
-            limits == null -> item(
-                leadingContent = { CardGroupIcon(HugeIcons.DashboardSpeed02) },
-                supportingContent = {
-                    Text(
-                        text = result.exceptionOrNull()?.message.orEmpty(),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_usage_failed)) },
-            )
-
-            limits.windows.isEmpty() -> item(
-                leadingContent = { CardGroupIcon(HugeIcons.DashboardSpeed02) },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_usage_none)) },
-            )
-
-            else -> limits.windows.forEach { window ->
-                val reached = limits.limitReached || window.usedPercent >= 100
-                formItem(
-                    headlineContent = { Text(window.longLabel()) },
-                    supportingContent = window.resetsAt?.let { resetsAt ->
-                        {
-                            val time = LocalDateTime.ofInstant(resetsAt.toJavaInstant(), ZoneId.systemDefault())
-                            Text(stringResource(R.string.setting_provider_page_usage_resets, time.toMessageTimeString()))
-                        }
-                    },
-                    trailingContent = {
-                        Text(
-                            text = "${window.usedPercent.roundToInt()}%",
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            color = if (reached) MaterialTheme.colorScheme.error else Color.Unspecified,
-                        )
-                    },
-                ) {
-                    LinearWavyProgressIndicator(
-                        progress = { (window.usedPercent / 100).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = if (reached) MaterialTheme.colorScheme.error else ProgressIndicatorDefaults.linearColor,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProviderConfigureClaude(
-    provider: ProviderSetting.Claude,
-    onEdit: (provider: ProviderSetting) -> Unit
+private fun ColumnScope.ProviderConfigureGoogle(
+    provider: ProviderSetting.Google,
+    onEdit: (provider: ProviderSetting.Google) -> Unit
 ) {
-    CardGroup {
-        nameItem(provider, onEdit)
-        apiKeyItem(provider.apiKey) { onEdit(provider.copy(apiKey = it)) }
-        textFieldItem(
-            label = R.string.setting_provider_page_api_base_url,
+    val latestProvider by rememberUpdatedState(provider)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(id = R.string.setting_provider_page_vertex_ai), modifier = Modifier.weight(1f))
+        Checkbox(
+            checked = provider.vertexAI,
+            onCheckedChange = {
+                onEdit(provider.copy(vertexAI = it))
+            }
+        )
+    }
+
+    if (!provider.vertexAI) {
+        ApiKeyPoolButton(
+            provider = provider,
+            onEdit = { onEdit(it as ProviderSetting.Google) },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        DebouncedTextField(
             value = provider.baseUrl,
             onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
-            isError = provider.baseUrl.isNotBlank() && !provider.baseUrl.isValidBaseUrl(),
-            trailingIcon = resetBaseUrlButton(provider) {
-                onEdit(provider.copy(baseUrl = provider.defaultBaseUrlForReset()))
-            },
-        )
-    }
-
-    CardGroup {
-        switchItem(
-            checked = provider.promptCaching,
-            onCheckedChange = { onEdit(provider.copy(promptCaching = it)) },
-            headlineContent = { Text(stringResource(R.string.setting_provider_page_claude_prompt_caching)) },
-        )
-        if (provider.promptCaching) {
-            formItem(
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_claude_prompt_cache_ttl)) },
-            ) {
-                ConnectedChoiceButtons(
-                    options = ClaudePromptCacheTtl.entries,
-                    selected = provider.promptCacheTtl,
-                    onSelect = { onEdit(provider.copy(promptCacheTtl = it)) },
-                ) { ttl, selected ->
-                    ConnectedChoiceLabel(
-                        text = when (ttl) {
-                            ClaudePromptCacheTtl.FIVE_MINUTES -> stringResource(R.string.setting_provider_page_claude_prompt_cache_ttl_5m)
-                            ClaudePromptCacheTtl.ONE_HOUR -> stringResource(R.string.setting_provider_page_claude_prompt_cache_ttl_1h)
-                        },
-                        selected = selected,
+            stateKey = "google_base_url_${provider.id}",
+            label = stringResource(id = R.string.setting_provider_page_api_base_url),
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = if (!provider.baseUrl.endsWith("/v1beta")) {
+                {
+                    Text(
+                        text = stringResource(R.string.setting_provider_page_vertex_ai_base_url_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(end = 8.dp)
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProviderConfigureGoogle(
-    provider: ProviderSetting.Google,
-    onEdit: (provider: ProviderSetting) -> Unit
-) {
-    val context = LocalContext.current
-    val toaster = LocalToaster.current
-    val serviceAccountJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        try {
-            val content = context.contentResolver.openInputStream(uri)
-                ?.bufferedReader()
-                ?.readText()
-                ?: return@rememberLauncherForActivityResult
-            val json = Json.parseToJsonElement(content).jsonObject
-            onEdit(
-                provider.copy(
-                    projectId = json["project_id"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null } ?: provider.projectId,
-                    serviceAccountEmail = json["client_email"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null } ?: provider.serviceAccountEmail,
-                    privateKey = json["private_key"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null } ?: provider.privateKey,
-                )
-            )
-            toaster.show("Service account imported", type = ToastType.Success)
-        } catch (e: Exception) {
-            toaster.show("Failed to import: ${e.message}", type = ToastType.Error)
-        }
-    }
-    val useServiceAccount = provider.vertexAI && provider.useServiceAccount
-
-    CardGroup {
-        nameItem(provider, onEdit)
-        if (!useServiceAccount) {
-            apiKeyItem(provider.apiKey) { onEdit(provider.copy(apiKey = it)) }
-        }
-        if (!provider.vertexAI) {
-            textFieldItem(
-                label = R.string.setting_provider_page_api_base_url,
-                value = provider.baseUrl,
-                onValueChange = { onEdit(provider.copy(baseUrl = it.trim())) },
-                isError = provider.baseUrl.isNotBlank() && (
-                    !provider.baseUrl.isValidBaseUrl() || !provider.baseUrl.endsWith("/v1beta")
-                    ),
-                supportingText = if (!provider.baseUrl.endsWith("/v1beta")) {
-                    { Text("The base URL usually ends with `/v1beta`") }
-                } else null,
-                trailingIcon = resetBaseUrlButton(provider) {
-                    onEdit(provider.copy(baseUrl = provider.defaultBaseUrlForReset()))
-                },
-            )
-        }
-    }
-
-    CardGroup {
-        switchItem(
-            checked = provider.vertexAI,
-            onCheckedChange = { onEdit(provider.copy(vertexAI = it)) },
-            headlineContent = { Text(stringResource(R.string.setting_provider_page_vertex_ai)) },
+            } else null
         )
-        if (provider.vertexAI) {
-            switchItem(
-                checked = provider.useServiceAccount,
-                onCheckedChange = { onEdit(provider.copy(useServiceAccount = it)) },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_use_service_account)) },
-            )
-        }
-        if (!provider.vertexAI || useServiceAccount) {
-            switchItem(
-                checked = provider.useInteractionsApi,
-                onCheckedChange = { onEdit(provider.copy(useInteractionsApi = it)) },
-                headlineContent = { Text("Interactions API (Beta)") },
-                supportingContent = if (useServiceAccount) {
-                    { Text("Vertex AI only supports the global, us and eu locations; other locations use generateContent") }
-                } else null,
-            )
-        }
-    }
-
-    if (useServiceAccount) {
-        CardGroup {
-            item(
-                onClick = { serviceAccountJsonLauncher.launch(arrayOf("application/json", "*/*")) },
-                headlineContent = { Text(stringResource(R.string.setting_provider_page_import_service_account_json)) },
-                trailingContent = { Icon(HugeIcons.FileImport, contentDescription = null) },
-            )
-            textFieldItem(
-                label = R.string.setting_provider_page_service_account_email,
-                value = provider.serviceAccountEmail,
-                onValueChange = { onEdit(provider.copy(serviceAccountEmail = it.trim())) },
-            )
-            textFieldItem(
-                label = R.string.setting_provider_page_private_key,
-                value = provider.privateKey,
-                onValueChange = { onEdit(provider.copy(privateKey = it.trim())) },
-                secret = true,
-                minLines = 3,
-                maxLines = 6,
-                monospace = true,
-            )
-            textFieldItem(
-                label = R.string.setting_provider_page_location,
-                value = provider.location,
-                onValueChange = { onEdit(provider.copy(location = it.trim())) },
-            )
-            textFieldItem(
-                label = R.string.setting_provider_page_project_id,
-                value = provider.projectId,
-                onValueChange = { onEdit(provider.copy(projectId = it.trim())) },
-            )
-        }
+    } else {
+        DebouncedTextField(
+            value = provider.serviceAccountEmail,
+            onValueChange = { onEdit(provider.copy(serviceAccountEmail = it.trim())) },
+            stateKey = "google_email_${provider.id}",
+            label = stringResource(id = R.string.setting_provider_page_service_account_email),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DebouncedTextField(
+            value = provider.privateKey,
+            onValueChange = { onEdit(provider.copy(privateKey = it.trim())) },
+            stateKey = "google_private_key_${provider.id}",
+            label = stringResource(id = R.string.setting_provider_page_private_key),
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 6,
+            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            isSecure = true
+        )
+        DebouncedTextField(
+            value = provider.location,
+            onValueChange = { onEdit(provider.copy(location = it.trim())) },
+            stateKey = "google_location_${provider.id}",
+            label = stringResource(id = R.string.setting_provider_page_location),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DebouncedTextField(
+            value = provider.projectId,
+            onValueChange = { onEdit(provider.copy(projectId = it.trim())) },
+            stateKey = "google_project_id_${provider.id}",
+            label = stringResource(id = R.string.setting_provider_page_project_id),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

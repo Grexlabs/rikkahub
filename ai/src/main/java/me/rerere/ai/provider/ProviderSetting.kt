@@ -321,6 +321,40 @@ sealed class ProviderSetting {
         }
     }
 
+    @Serializable
+    @SerialName("litert_local")
+    data class LiteRtLocal(
+        override var id: Uuid = Uuid.parse("10ca110c-0ca1-4b0c-a10c-10ca110c10ca"),
+        override var enabled: Boolean = true,
+        override var name: String = "Local",
+        override var models: List<Model> = emptyList(),
+        override val customHeaders: List<CustomHeader> = emptyList(),
+        @Transient override val builtIn: Boolean = true,
+        @Transient override val description: @Composable (() -> Unit) = {},
+        @Transient override val shortDescription: @Composable (() -> Unit) = {},
+        var customIconUri: String? = null,
+    ) : ProviderSetting() {
+        override fun copyProvider(
+            id: Uuid,
+            enabled: Boolean,
+            name: String,
+            models: List<Model>,
+            customHeaders: List<CustomHeader>,
+            builtIn: Boolean,
+            description: @Composable (() -> Unit),
+            shortDescription: @Composable (() -> Unit),
+        ): ProviderSetting = copy(
+            id = id,
+            enabled = enabled,
+            name = name,
+            models = models,
+            customHeaders = customHeaders,
+            builtIn = builtIn,
+            description = description,
+            shortDescription = shortDescription,
+        )
+    }
+
     companion object {
         val Types by lazy {
             listOf(

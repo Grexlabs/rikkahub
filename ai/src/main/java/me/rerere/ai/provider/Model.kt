@@ -8,6 +8,7 @@ import kotlin.uuid.Uuid
 data class Model(
     val modelId: String = "",
     val displayName: String = "",
+    val canonicalModelId: String? = null,
     val id: Uuid = Uuid.random(),
     val type: ModelType = ModelType.CHAT,
     val customHeaders: List<CustomHeader> = emptyList(),
@@ -17,6 +18,20 @@ data class Model(
     val abilities: List<ModelAbility> = emptyList(),
     val tools: Set<BuiltInTools> = emptySet(),
     val providerOverwrite: ProviderSetting? = null,
+    val iconUrl: String? = null,
+    val providerSlug: String? = null,
+    val customIconUri: String? = null,
+    val imageGenerationMethod: ImageGenerationMethod? = null,
+    val reasoningBehavior: ReasoningRequestBehavior? = null,
+    val reasoningConfig: ReasoningConfig? = null,
+    val sttOptions: SttOptions? = null,
+    val contextWindowTokens: Int? = null,
+    val maxInputTokens: Int? = null,
+    val maxOutputTokens: Int? = null,
+    val customContextLimitTokens: Int? = null,
+    val contextLimitSource: ContextLimitSource? = null,
+    val maxImagesInContext: Int? = null,
+    val backend: Boolean = false,
     // 上下文窗口大小(token)
     val contextLength: Int = 1_000_000,
 )
@@ -41,12 +56,14 @@ enum class ModelType {
     CHAT,
     IMAGE,
     EMBEDDING,
+    STT,
 }
 
 @Serializable
 enum class Modality {
     TEXT,
     IMAGE,
+    AUDIO,
 }
 
 @Serializable

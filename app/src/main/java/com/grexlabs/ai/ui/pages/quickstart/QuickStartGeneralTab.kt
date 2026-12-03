@@ -97,7 +97,14 @@ internal fun QuickStartGeneralTab(vm: QuickStartVM) {
             }
             if (doneSteps == REQUIRED_STEPS) {
                 Button(
-                    onClick = { navController.clearAndNavigate(Screen.Chat(Uuid.random().toString())) },
+                    onClick = {
+                        navController.navigate(Screen.Chat(Uuid.random().toString())) {
+                            popUpTo(0) {
+                                inclusive = true
+                            }
+                            launchSingleTop = true
+                        }
+                    },
                     modifier = Modifier.align(Alignment.End),
                 ) {
                     Text(stringResource(R.string.quick_start_page_start_chat))

@@ -63,7 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import com.grexlabs.ai.ui.context.LocalAnimatedVisibilityScope
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -130,7 +130,7 @@ fun MediaCreationPage(id: String) {
     }
 
     // 从会话列表点进来时由列表项展开；切换途中带着圆角，到位后变成直角
-    val heroCorner by LocalNavAnimatedContentScope.current.transition.animateDp(label = "heroCorner") { state ->
+    val heroCorner by LocalAnimatedVisibilityScope.current.transition.animateDp(label = "heroCorner") { state ->
         if (state == EnterExitState.Visible) 0.dp else 24.dp
     }
 

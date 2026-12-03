@@ -1,60 +1,67 @@
 package com.grexlabs.ai.ui.components.ai
 
+import com.grexlabs.ai.ui.theme.LocalDarkMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Switch
+import com.grexlabs.ai.ui.components.ui.HapticSwitch
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Alert01
-import me.rerere.hugeicons.stroke.ArrowLeft01
-import me.rerere.hugeicons.stroke.Icon1stBracket
-import me.rerere.hugeicons.stroke.McpServer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Extension
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import me.rerere.common.http.urlHostOrNull
 import com.grexlabs.ai.R
 import com.grexlabs.ai.data.ai.mcp.McpManager
 import com.grexlabs.ai.data.ai.mcp.McpServerConfig
 import com.grexlabs.ai.data.ai.mcp.McpStatus
+import com.grexlabs.ai.data.ai.mcp.endpointUrl
+import com.grexlabs.ai.data.ai.mcp.findMcpConnectionPreset
 import com.grexlabs.ai.data.model.Assistant
+import androidx.compose.material3.LocalContentColor
+import com.grexlabs.ai.ui.components.ui.AutoAIIconWithUrl
 import com.grexlabs.ai.ui.components.ui.Tag
 import com.grexlabs.ai.ui.components.ui.TagType
-import me.rerere.ui.components.ToggleSurface
+import com.grexlabs.ai.ui.components.ui.ToggleSurface
+import com.grexlabs.ai.ui.hooks.rememberAmoledDarkMode
 import org.koin.compose.koinInject
 
 @Composable
@@ -105,7 +112,7 @@ fun McpPickerButton(
                         }
                     ) {
                         Icon(
-                            imageVector = HugeIcons.McpServer,
+                            imageVector = Icons.Rounded.Extension,
                             contentDescription = stringResource(R.string.mcp_picker_title),
                         )
                     }
@@ -116,8 +123,9 @@ fun McpPickerButton(
     }
     if (showMcpPicker) {
         ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             onDismissRequest = { showMcpPicker = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             Column(
                 modifier = Modifier.Companion
@@ -131,7 +139,8 @@ fun McpPickerButton(
                     text = stringResource(id = R.string.mcp_picker_title),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold
-                    )
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 AnimatedVisibility(loading) {
                     Column(
@@ -162,188 +171,197 @@ fun McpPickerButton(
 }
 
 @Composable
-fun McpPickerListItem(
-    assistant: Assistant,
-    servers: List<McpServerConfig>,
-    mcpManager: McpManager,
-    shapes: ListItemShapes,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val status by mcpManager.syncingStatus.collectAsStateWithLifecycle()
-    val loading = status.values.any { it == McpStatus.Connecting }
-    val enabledServers = servers.fastFilter {
-        it.commonOptions.enable && assistant.mcpServers.contains(it.id)
-    }
-
-    SegmentedListItem(
-        onClick = onClick,
-        shapes = shapes,
-        modifier = modifier,
-        leadingContent = {
-            if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-            } else {
-                Icon(
-                    imageVector = HugeIcons.McpServer,
-                    contentDescription = null,
-                )
-            }
-        },
-        trailingContent = {
-            if (enabledServers.isNotEmpty()) {
-                CountBadge(count = enabledServers.size)
-            }
-        },
-    ) {
-        Text(stringResource(R.string.mcp_picker_title))
-    }
-}
-
-// MCP 选择页，作为子页面嵌在加号 sheet 里
-@Composable
-internal fun McpPickerPage(
-    assistant: Assistant,
-    servers: List<McpServerConfig>,
-    mcpManager: McpManager,
-    onUpdateAssistant: (Assistant) -> Unit,
-    onBack: () -> Unit,
-) {
-    val status by mcpManager.syncingStatus.collectAsStateWithLifecycle()
-    val loading = status.values.any { it == McpStatus.Connecting }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.7f)
-            .padding(horizontal = 16.dp),
-    ) {
-        SheetHeader(
-            title = stringResource(R.string.mcp_picker_title),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
-        AnimatedVisibility(
-            visible = loading,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(bottom = 16.dp)
-            ) {
-                LinearWavyProgressIndicator()
-                Text(
-                    text = stringResource(id = R.string.mcp_picker_syncing),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-            }
-        }
-        McpPicker(
-            assistant = assistant,
-            servers = servers,
-            onUpdateAssistant = onUpdateAssistant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(bottom = 16.dp),
-        )
-    }
-}
-
-@Composable
 fun McpPicker(
     assistant: Assistant,
     servers: List<McpServerConfig>,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    colors: ListItemColors = ListItemDefaults.segmentedColors(),
     onUpdateAssistant: (Assistant) -> Unit
 ) {
     val mcpManager = koinInject<McpManager>()
-    val enabledServers = servers.fastFilter { it.commonOptions.enable }
+    val amoledMode by rememberAmoledDarkMode()
+    val isDarkMode = LocalDarkMode.current
+    val availableServers = servers.fastFilter { it.commonOptions.enable }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        itemsIndexed(enabledServers, key = { _, server -> server.id }) { index, server ->
+        itemsIndexed(
+            items = availableServers,
+            key = { _, server -> server.id },
+        ) { index, server ->
             val status by mcpManager.getStatus(server).collectAsStateWithLifecycle(McpStatus.Idle)
-            val checked = server.id in assistant.mcpServers
-            SegmentedListItem(
-                checked = checked,
-                onCheckedChange = {
-                    val newServers = assistant.mcpServers.toMutableSet()
-                    if (it) newServers.add(server.id) else newServers.remove(server.id)
-                    newServers.removeIf { servers.none { s -> s.id == server.id } } // remove invalid servers
-                    onUpdateAssistant(
-                        assistant.copy(
-                            mcpServers = newServers.toSet()
-                        )
-                    )
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = index, count = enabledServers.size),
-                colors = colors,
-                leadingContent = {
-                    when (status) {
-                        McpStatus.Idle -> Icon(HugeIcons.Icon1stBracket, null)
-                        McpStatus.Connected -> Icon(HugeIcons.McpServer, null)
-                        McpStatus.Connecting,
-                        is McpStatus.Reconnecting,
-                        McpStatus.Authorizing -> CircularProgressIndicator(modifier = Modifier.size(24.dp))
-
-                        is McpStatus.Error,
-                        McpStatus.NeedsAuthorization -> Icon(
-                            imageVector = HugeIcons.Alert01,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                },
-                // ListItem 测量时会读 supporting 的基线判断是否多行，这里放多子节点布局会在测量中提前放置子节点，
-                // 触发 Compose UI 1.12 的 "LayoutNode not found in RectList" 崩溃 (#2179)，所以只放单个 Text
-                supportingContent = {
-                    Text(
-                        text = when (val s = status) {
-                            is McpStatus.Idle -> "Idle"
-                            is McpStatus.Connecting -> "Connecting"
-                            is McpStatus.Connected -> "Connected"
-                            is McpStatus.Reconnecting -> "Reconnecting (${s.attempt}/${s.maxAttempts})"
-                            is McpStatus.Error -> "Error: ${s.message}"
-                            is McpStatus.NeedsAuthorization -> "Needs authorization"
-                            is McpStatus.Authorizing -> "Authorizing"
-                        },
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                trailingContent = {
-                    // 整行都能点击切换，开关只用来显示状态
-                    Switch(checked = checked, onCheckedChange = null)
-                },
+            val shape = when {
+                availableServers.size == 1 -> RoundedCornerShape(28.dp)
+                index == 0 -> RoundedCornerShape(
+                    topStart = 28.dp,
+                    topEnd = 28.dp,
+                    bottomStart = 8.dp,
+                    bottomEnd = 8.dp,
+                )
+                index == availableServers.lastIndex -> RoundedCornerShape(
+                    topStart = 8.dp,
+                    topEnd = 8.dp,
+                    bottomStart = 28.dp,
+                    bottomEnd = 28.dp,
+                )
+                else -> RoundedCornerShape(8.dp)
+            }
+            CompositionLocalProvider(
+                androidx.compose.material3.LocalAbsoluteTonalElevation provides
+                    if (amoledMode && isDarkMode) 0.dp
+                    else androidx.compose.material3.LocalAbsoluteTonalElevation.current
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = server.commonOptions.name,
-                        modifier = Modifier.weight(1f, fill = false),
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = shape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
-                    if (status == McpStatus.Connected) {
-                        val tools = server.commonOptions.tools
-                        val enabledTools = tools.fastFilter { it.enable }
-                        Tag(
-                            type = TagType.INFO
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        McpServerIcon(
+                            server = server,
+                            modifier = Modifier.size(32.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("${enabledTools.size}/${tools.size} tools")
+                            Text(
+                                text = server.commonOptions.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (status == McpStatus.Connected) {
+                                    val tools = server.commonOptions.tools
+                                    val enabledTools = tools.fastFilter { it.enable }
+                                    Tag(type = TagType.INFO) {
+                                        Text(
+                                            stringResource(
+                                                R.string.mcp_tools_enabled_count,
+                                                enabledTools.size,
+                                                tools.size
+                                            )
+                                        )
+                                    }
+                                }
+                                when (status) {
+                                    is McpStatus.Idle -> Tag(type = TagType.DEFAULT) {
+                                        Text(stringResource(R.string.mcp_status_disconnected))
+                                    }
+                                    is McpStatus.Connecting -> Tag(type = TagType.INFO) {
+                                        Text(stringResource(R.string.mcp_status_connecting))
+                                    }
+                                    is McpStatus.Connected -> Tag(type = TagType.SUCCESS) {
+                                        Text(stringResource(R.string.mcp_status_connected))
+                                    }
+                                    is McpStatus.Error -> Tag(type = TagType.ERROR) {
+                                        Text(stringResource(R.string.mcp_status_error_short))
+                                    }
+                                }
+                            }
+                            val currentStatus = status
+                            if (currentStatus is McpStatus.Error) {
+                                Text(
+                                    text = currentStatus.message,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                        HapticSwitch(
+                            checked = server.id in assistant.mcpServers,
+                            onCheckedChange = { enabled ->
+                                val validServerIds = servers.map { it.id }.toSet()
+                                val newServers = if (enabled) {
+                                    assistant.mcpServers + server.id
+                                } else {
+                                    assistant.mcpServers - server.id
+                                }
+                                onUpdateAssistant(
+                                    assistant.copy(
+                                        mcpServers = newServers.intersect(validServerIds)
+                                    )
+                                )
+                            }
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun McpServerIcon(
+    server: McpServerConfig,
+    modifier: Modifier = Modifier,
+    contentColor: Color = LocalContentColor.current,
+) {
+    val preset = remember(server) {
+        findMcpConnectionPreset(server)
+    }
+    if (preset != null) {
+        AutoAIIconWithUrl(
+            name = preset.name,
+            customIconUri = preset.iconUri,
+            modifier = modifier,
+            contentColor = contentColor,
+        )
+    } else {
+        McpServerFavicon(
+            url = server.endpointUrl,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+fun McpServerFavicon(
+    url: String,
+    modifier: Modifier = Modifier,
+    fallback: @Composable () -> Unit = {
+        Icon(
+            imageVector = Icons.Rounded.Extension,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+        )
+    },
+) {
+    var failed by remember(url) { mutableStateOf(false) }
+    val faviconUrl = remember(url) {
+        url.urlHostOrNull()?.takeIf { it.isNotBlank() }?.let { host ->
+            "https://www.google.com/s2/favicons?domain=$host&sz=64"
+        }
+    }
+    if (!failed && faviconUrl != null) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(faviconUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                onError = { failed = true },
+            )
+        }
+    } else {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            fallback()
         }
     }
 }

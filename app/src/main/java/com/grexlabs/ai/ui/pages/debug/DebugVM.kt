@@ -88,7 +88,7 @@ class DebugVM(
 
     fun updateSettings(fn: (Settings) -> Settings) {
         viewModelScope.launch {
-            settingsStore.update(fn)
+            settingsStore.update { fn }
         }
     }
 

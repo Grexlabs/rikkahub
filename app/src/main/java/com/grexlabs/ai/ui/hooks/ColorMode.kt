@@ -2,21 +2,26 @@ package com.grexlabs.ai.ui.hooks
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.grexlabs.ai.ui.theme.ColorMode
-
-private const val COLOR_MODE_KEY = "colorMode"
 
 @Composable
 fun rememberColorMode(): MutableState<ColorMode> {
-    val colorModeState = rememberSharedPreferenceString(COLOR_MODE_KEY, ColorMode.SYSTEM.name)
-    return remember(colorModeState) {
+    var colorModeValue by rememberSharedPreferenceString("colorMode", "SYSTEM")
+    val colorMode by remember(colorModeValue) {
+        derivedStateOf {
+            ColorMode.entries.firstOrNull { it.name == colorModeValue } ?: ColorMode.SYSTEM
+        }
+    }
+    return remember {
         object : MutableState<ColorMode> {
             override var value: ColorMode
-                get() = colorModeState.value.toColorMode()
+                get() = colorMode
                 set(value) {
-                    colorModeState.value = value.name
+                    colorModeValue = value.name
                 }
 
             override fun component1(): ColorMode = value
@@ -27,16 +32,15 @@ fun rememberColorMode(): MutableState<ColorMode> {
 }
 
 @Composable
-fun rememberCurrentColorMode(): ColorMode {
-    val colorModeValue by rememberSharedPreferenceString(COLOR_MODE_KEY, ColorMode.SYSTEM.name)
-    return colorModeValue.toColorMode()
-}
-
-@Composable
 fun rememberAmoledDarkMode(): MutableState<Boolean> {
-    return rememberSharedPreferenceBoolean("amoledDark", false)
-}
-
-private fun String?.toColorMode(): ColorMode {
-    return ColorMode.entries.firstOrNull { it.name == this } ?: ColorMode.SYSTEM
+    // Always return true to force OLED dark mode for all users
+    return remember {
+        object : MutableState<Boolean> {
+            override var value: Boolean
+                get() = true // Always OLED
+                set(_) { /* No-op, OLED is always on */ }
+            override fun component1(): Boolean = true
+            override fun component2(): (Boolean) -> Unit = { /* No-op */ }
+        }
+    }
 }

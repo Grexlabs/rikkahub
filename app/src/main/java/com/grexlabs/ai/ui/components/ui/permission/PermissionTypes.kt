@@ -60,7 +60,7 @@ val PermissionCamera = PermissionInfo(
     required = true
 )
 
-val PermissionRecordAudio = PermissionInfo(
+val PermissionMicrophone = PermissionInfo(
     permission = Manifest.permission.RECORD_AUDIO,
     displayName = { Text(stringResource(R.string.permission_microphone)) },
     usage = { Text(stringResource(R.string.permission_microphone_desc)) },
@@ -75,10 +75,4 @@ val PermissionNotification = PermissionInfo(
     required = true
 )
 
-@RequiresApi(37)
-val PermissionLocalNetwork = PermissionInfo(
-    permission = Manifest.permission.ACCESS_LOCAL_NETWORK,
-    displayName = { Text(stringResource(R.string.permission_local_network)) },
-    usage = { Text(stringResource(R.string.permission_local_network_desc)) },
-    required = true
-)
+val PermissionRecordAudio: PermissionInfo = PermissionMicrophone

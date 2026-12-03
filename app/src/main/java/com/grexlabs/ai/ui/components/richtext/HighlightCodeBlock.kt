@@ -1,15 +1,23 @@
 package com.grexlabs.ai.ui.components.richtext
 
+import com.grexlabs.ai.ui.context.LocalChatAnimationsEnabled
 import android.content.ClipData
 import android.net.Uri
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.ScrollState
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,74 +25,133 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import me.rerere.bettertext.highlight.HighlightTextColorPalette
-import me.rerere.bettertext.highlight.buildHighlightText
-import me.rerere.bettertext.highlight.CodeHighlighter
-import me.rerere.bettertext.highlight.rememberHighlightedCode
-import me.rerere.bettertext.text.BetterText
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowDown01
-import me.rerere.hugeicons.stroke.ArrowUp01
-import me.rerere.hugeicons.stroke.Code
-import me.rerere.hugeicons.stroke.Copy01
-import me.rerere.hugeicons.stroke.Download04
-import me.rerere.hugeicons.stroke.Eye
-import me.rerere.hugeicons.stroke.View
+import me.rerere.highlight.HighlightText
+import me.rerere.highlight.LocalHighlighter
+import me.rerere.highlight.buildHighlightText
 import com.grexlabs.ai.R
 import com.grexlabs.ai.Screen
 import com.grexlabs.ai.ui.context.LocalNavController
+import com.grexlabs.ai.data.datastore.getEffectiveDisplaySetting
 import com.grexlabs.ai.ui.context.LocalSettings
-import com.grexlabs.ai.ui.context.Navigator
-import com.grexlabs.ai.ui.modifier.onClick
+import com.grexlabs.ai.ui.modifier.fadeEdges
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+import com.grexlabs.ai.ui.theme.AppShapes
 import com.grexlabs.ai.ui.theme.AtomOneDarkPalette
 import com.grexlabs.ai.ui.theme.AtomOneLightPalette
-import com.grexlabs.ai.ui.theme.JetbrainsMono
 import com.grexlabs.ai.ui.theme.LocalDarkMode
-import com.grexlabs.ai.utils.toDp
-import me.rerere.ui.webview.WebView
-import me.rerere.ui.webview.WebViewContentCache
-import me.rerere.ui.webview.rememberWebViewState
+import com.grexlabs.ai.utils.base64Encode
 import kotlin.time.Clock
 
-private const val COLLAPSE_LINES = 10
-private val PREVIEWABLE_LANGUAGES = setOf("html", "svg")
+private const val COLLAPSED_PEEK_MAX_HEIGHT = 108
+internal const val CODE_BLOCK_BODY_TAG = "code_block_body"
+internal const val CODE_BLOCK_FOOTER_TAG = "code_block_footer"
+
+enum class CodeBlockState(val expanded: Boolean) {
+    Collapsed(false),
+    Preview(false),
+    Expanded(true)
+}
+
+internal enum class CodeBlockFooterAction {
+    Expand,
+    Collapse
+}
+
+internal fun initialCodeBlockState(
+    autoCollapse: Boolean,
+    completeCodeBlock: Boolean,
+): CodeBlockState = when {
+    !completeCodeBlock -> CodeBlockState.Preview
+    autoCollapse -> CodeBlockState.Collapsed
+    else -> CodeBlockState.Expanded
+}
+
+internal fun codeBlockFooterAction(expandState: CodeBlockState): CodeBlockFooterAction {
+    return if (expandState == CodeBlockState.Expanded) {
+        CodeBlockFooterAction.Collapse
+    } else {
+        CodeBlockFooterAction.Expand
+    }
+}
+
+internal fun codeBlockMaxHeight(expandState: CodeBlockState): Int? {
+    return when (expandState) {
+        CodeBlockState.Collapsed,
+        CodeBlockState.Preview -> COLLAPSED_PEEK_MAX_HEIGHT
+        CodeBlockState.Expanded -> null
+    }
+}
+
+internal fun updatePreviewAutoFollowPaused(
+    currentlyPaused: Boolean,
+    isAtBottom: Boolean,
+    scrollDelta: Int,
+    userScrollInProgress: Boolean,
+    programmaticScrollInProgress: Boolean,
+): Boolean = when {
+    isAtBottom -> false
+    userScrollInProgress && !programmaticScrollInProgress && scrollDelta < 0 -> true
+    else -> currentlyPaused
+}
 
 @Composable
 fun HighlightCodeBlock(
@@ -92,6 +159,7 @@ fun HighlightCodeBlock(
     language: String,
     modifier: Modifier = Modifier,
     completeCodeBlock: Boolean = true,
+    onExpandedStreamingContentChanged: (() -> Unit)? = null,
     style: TextStyle? = TextStyle(
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -99,373 +167,234 @@ fun HighlightCodeBlock(
 ) {
     val darkMode = LocalDarkMode.current
     val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
-    val scrollState = rememberScrollState()
+    val normalizedLanguage = remember(language) { normalizeCodeBlockLanguage(language) }
+    val horizontalScrollState = rememberScrollState()
+    val verticalScrollState = rememberScrollState()
     val clipboardManager = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val navController = LocalNavController.current
+    val navController = if (normalizedLanguage == "html") LocalNavController.current else null
     val context = LocalContext.current
     val settings = LocalSettings.current
-    val normalizedLanguage = remember(language) { language.lowercase() }
-    val canInlinePreview = completeCodeBlock && normalizedLanguage in PREVIEWABLE_LANGUAGES
-    var previewMode by remember(canInlinePreview, code, normalizedLanguage) {
-        mutableStateOf(false)
+    val effectiveDisplay = settings.getEffectiveDisplaySetting()
+    val haptics = rememberPremiumHaptics(enabled = settings.displaySetting.enableUIHaptics)
+    val colorScheme = MaterialTheme.colorScheme
+    val shellColor = colorScheme.surfaceContainerHigh
+    val headerColor = colorScheme.surfaceContainerHighest
+    val bodyColor = colorScheme.surfaceContainerLow
+    val footerColor = bodyColor
+    val outlineColor = colorScheme.outline.copy(alpha = 0.18f)
+    val actionTextColor = colorScheme.onSurfaceVariant
+    
+    // Get code font from settings
+    val codeFontFamily = com.grexlabs.ai.ui.theme.rememberFontFamilyFromConfig(effectiveDisplay.fontSettings.codeFont)
+
+    // Determine initial state based on generation status
+    // When generating (!completeCodeBlock): Preview (show code with fade)
+    // When complete: Collapsed (banner) or Expanded (auto-collapse setting)
+    var expandState by remember(effectiveDisplay.codeBlockAutoCollapse, completeCodeBlock) {
+        mutableStateOf(
+            initialCodeBlockState(
+                autoCollapse = effectiveDisplay.codeBlockAutoCollapse,
+                completeCodeBlock = completeCodeBlock
+            )
+        )
+    }
+    var previewAutoFollowPaused by remember(completeCodeBlock, expandState) { mutableStateOf(false) }
+    var programmaticScrollInProgress by remember { mutableStateOf(false) }
+    var previousScrollValue by remember(completeCodeBlock, expandState) { mutableIntStateOf(0) }
+    var previousCodeLength by remember { mutableIntStateOf(0) }
+    val autoWrap = effectiveDisplay.codeBlockAutoWrap
+    val footerAction = codeBlockFooterAction(expandState)
+    val footerText = if (footerAction == CodeBlockFooterAction.Collapse) {
+        stringResource(id = R.string.code_block_collapse)
+    } else {
+        stringResource(id = R.string.code_block_expand)
     }
 
-    var isExpanded by remember(settings.displaySetting.codeBlockAutoCollapse) {
-        mutableStateOf(!settings.displaySetting.codeBlockAutoCollapse)
+    LaunchedEffect(expandState, completeCodeBlock) {
+        if (completeCodeBlock || expandState != CodeBlockState.Preview) {
+            previewAutoFollowPaused = false
+            previousScrollValue = verticalScrollState.value
+        }
     }
-    val autoWrap = settings.displaySetting.codeBlockAutoWrap
-    val showLineNumbers = settings.displaySetting.showLineNumbers
+
+    LaunchedEffect(expandState, completeCodeBlock, verticalScrollState) {
+        if (!completeCodeBlock && expandState == CodeBlockState.Preview) {
+            snapshotFlow {
+                Triple(
+                    verticalScrollState.value,
+                    verticalScrollState.maxValue,
+                    verticalScrollState.isScrollInProgress
+                )
+            }.collect { (scrollValue, maxValue, isScrollInProgress) ->
+                val isAtBottom = scrollValue >= maxValue
+                previewAutoFollowPaused = updatePreviewAutoFollowPaused(
+                    currentlyPaused = previewAutoFollowPaused,
+                    isAtBottom = isAtBottom,
+                    scrollDelta = scrollValue - previousScrollValue,
+                    userScrollInProgress = isScrollInProgress,
+                    programmaticScrollInProgress = programmaticScrollInProgress
+                )
+                previousScrollValue = scrollValue
+            }
+        }
+    }
+
+    var pulseTrigger by remember { mutableIntStateOf(0) }
+    val pulseAlpha by animateFloatAsState(
+        targetValue = if (pulseTrigger > 0) 0.88f else 1f,
+        animationSpec = tween(durationMillis = 110, easing = LinearOutSlowInEasing),
+        finishedListener = {
+            if (it == 0.88f) pulseTrigger = 0
+        },
+        label = "code_block_pulse_alpha"
+    )
+
+    LaunchedEffect(code, completeCodeBlock, expandState, previewAutoFollowPaused) {
+        val codeGrew = code.length > previousCodeLength
+        if (codeGrew && !completeCodeBlock) {
+            pulseTrigger = 1
+        }
+        previousCodeLength = code.length
+        if (!codeGrew || completeCodeBlock) {
+            return@LaunchedEffect
+        }
+
+        when (expandState) {
+            CodeBlockState.Preview -> {
+                if (!previewAutoFollowPaused) {
+                    programmaticScrollInProgress = true
+                    try {
+                        verticalScrollState.animateScrollTo(verticalScrollState.maxValue)
+                    } finally {
+                        programmaticScrollInProgress = false
+                    }
+                }
+            }
+            CodeBlockState.Expanded -> onExpandedStreamingContentChanged?.invoke()
+            CodeBlockState.Collapsed -> Unit
+        }
+    }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*")
     ) { uri: Uri? ->
         uri?.let {
-            scope.launch(Dispatchers.IO) {
+            scope.launch {
                 try {
-                    context.contentResolver.openOutputStream(it, "wt")?.use { outputStream ->
-                        outputStream.write(code.toByteArray(Charsets.UTF_8))
+                    context.contentResolver.openOutputStream(it)?.use { outputStream ->
+                        outputStream.write(code.toByteArray())
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+                } catch (_: Exception) {}
             }
         }
     }
 
-    Column(
-        modifier = modifier
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            HighlightCodeActions(
-                language = language,
-                scope = scope,
-                clipboardManager = clipboardManager,
-                code = code,
-                createDocumentLauncher = createDocumentLauncher,
-                navController = navController,
-                completeCodeBlock = completeCodeBlock,
-                previewMode = previewMode,
-                canInlinePreview = canInlinePreview,
-                onTogglePreviewMode = {
-                    previewMode = !previewMode
-                },
-            )
+    val languageLabel = remember(normalizedLanguage) {
+        getLanguageDisplayName(normalizedLanguage).lowercase()
+    }
+
+    fun toggle() {
+        expandState = when {
+            // When generating: toggle between Preview and Expanded
+            !completeCodeBlock -> {
+                if (expandState == CodeBlockState.Expanded) CodeBlockState.Preview
+                else CodeBlockState.Expanded
+            }
+            // When complete: toggle between Collapsed and Expanded
+            else -> {
+                if (expandState == CodeBlockState.Collapsed) CodeBlockState.Expanded
+                else CodeBlockState.Collapsed
+            }
         }
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = AppShapes.InputField,
+        color = shellColor,
+        contentColor = colorScheme.onSurface,
+        border = BorderStroke(1.dp, outlineColor),
+    ) {
+        val chatAnimationsEnabled = LocalChatAnimationsEnabled.current
         Column(
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
-        ) {
-            when {
-                canInlinePreview && previewMode -> {
-                    CodeBlockPreview(
-                        code = code,
-                        language = normalizedLanguage,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                    )
-                }
-                completeCodeBlock && normalizedLanguage == "mermaid" -> {
-                    Mermaid(
-                        code = code,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                else -> {
-                    val textStyle = LocalTextStyle.current.merge(style)
-                    val codeLines = remember(code) { code.lines() }
-                    val collapsedCode = remember(codeLines) { codeLines.take(COLLAPSE_LINES).joinToString("\n") }
-                    val displayCode = if (isExpanded) code else collapsedCode
-                    val displayLines = remember(displayCode) { displayCode.lines() }
-
-                    // 如果显示行号且自动换行，需要逐行渲染以保持对齐
-                    when {
-                        showLineNumbers && autoWrap -> {
-                            CodeBlockWithLineNumbersWrapped(
-                                displayLines = displayLines,
-                                language = language,
-                                textStyle = textStyle,
-                                colorPalette = colorPalette,
+            modifier = Modifier
+                .clipToBounds()
+                .then(
+                    if (chatAnimationsEnabled) {
+                        Modifier.animateContentSize(
+                            animationSpec = tween(
+                                durationMillis = 180,
+                                easing = LinearOutSlowInEasing
                             )
-                        }
-                        else -> {
-                            CodeBlockDefault(
-                                displayCode = displayCode,
-                                displayLines = displayLines,
-                                language = language,
-                                textStyle = textStyle,
-                                colorPalette = colorPalette,
-                                autoWrap = autoWrap,
-                                showLineNumbers = showLineNumbers,
-                                scrollState = scrollState,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-                    // 代码折叠按钮
-                    if (settings.displaySetting.codeBlockAutoCollapse && codeLines.size > COLLAPSE_LINES) {
-                        Box(
-                            modifier = Modifier
-                                .onClick {
-                                    isExpanded = !isExpanded
-                                }
-                                .fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (isExpanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(textStyle.fontSize.toDp())
-                                )
-                                Text(
-                                    text = if (isExpanded) {
-                                        stringResource(id = R.string.code_block_collapse)
-                                    } else {
-                                        stringResource(id = R.string.code_block_expand)
-                                    },
-                                    fontSize = textStyle.fontSize,
-                                    lineHeight = textStyle.lineHeight,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CodeBlockWithLineNumbersWrapped(
-    displayLines: List<String>,
-    language: String,
-    textStyle: TextStyle,
-    colorPalette: HighlightTextColorPalette,
-) {
-    val lineNumberWidth = remember(displayLines.size) {
-        displayLines.size.toString().length
-    }
-    val codeStyle = codeTextStyle(textStyle)
-    // 行号用普通的 Text，不参与选择；每行代码是一个 BetterText，选中多行时以换行连接
-    SelectableContent {
-        Column {
-            displayLines.forEachIndexed { index, line ->
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = (index + 1).toString().padStart(lineNumberWidth, ' '),
-                        fontSize = textStyle.fontSize,
-                        lineHeight = textStyle.lineHeight,
-                        fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        softWrap = false,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                    BetterText(
-                        text = rememberHighlightedCode(line, language, colorPalette),
-                        style = codeStyle,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CodeBlockDefault(
-    displayCode: String,
-    displayLines: List<String>,
-    language: String,
-    textStyle: TextStyle,
-    colorPalette: HighlightTextColorPalette,
-    autoWrap: Boolean,
-    showLineNumbers: Boolean,
-    scrollState: ScrollState,
-) {
-    Row(
-        modifier = Modifier.then(
-            if (autoWrap) {
-                Modifier
-            } else {
-                Modifier.horizontalScroll(scrollState)
-            }
-        )
-    ) {
-        // 行号列
-        if (showLineNumbers) {
-            val lineNumberWidth = remember(displayLines.size) {
-                displayLines.size.toString().length
-            }
-            Column(
-                modifier = Modifier.padding(end = 8.dp)
-            ) {
-                displayLines.forEachIndexed { index, _ ->
-                    Text(
-                        text = (index + 1).toString().padStart(lineNumberWidth, ' '),
-                        fontSize = textStyle.fontSize,
-                        lineHeight = textStyle.lineHeight,
-                        fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        softWrap = false,
-                    )
-                }
-            }
-        }
-
-        // 代码列：在横向滚动里宽度不受限，不会折行；自动换行时按可用宽度折行
-        SelectableContent {
-            BetterText(
-                text = rememberHighlightedCode(displayCode, language, colorPalette),
-                modifier = Modifier.animateContentSize(),
-                style = codeTextStyle(textStyle),
-            )
-        }
-    }
-}
-
-/** 代码的文字样式：等宽字体、关掉连字；没有颜色时用 `LocalContentColor`，和 `Text` 一样 */
-@Composable
-private fun codeTextStyle(textStyle: TextStyle): TextStyle = textStyle.merge(
-    TextStyle(
-        color = textStyle.color.takeOrElse { LocalContentColor.current },
-        fontFamily = JetbrainsMono,
-        fontFeatureSettings = "'calt' 0, 'liga' 0, 'clig' 0",
-    )
-)
-
-@Composable
-private fun HighlightCodeActions(
-    language: String,
-    scope: CoroutineScope,
-    clipboardManager: Clipboard,
-    code: String,
-    createDocumentLauncher: ManagedActivityResultLauncher<String, Uri?>,
-    navController: Navigator,
-    completeCodeBlock: Boolean = true,
-    previewMode: Boolean = false,
-    canInlinePreview: Boolean = false,
-    onTogglePreviewMode: () -> Unit = {},
-) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = language,
-            fontSize = 12.sp,
-            lineHeight = 12.sp,
-            fontFamily = JetbrainsMono,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-                .copy(alpha = 0.5f),
-        )
-        Spacer(Modifier.weight(1f))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val iconSize = 16.dp
-            val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-
-            Icon(
-                imageVector = HugeIcons.Download04,
-                contentDescription = stringResource(id = R.string.chat_page_save),
-                tint = iconTint,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .onClick {
-                        val extension = when (language.lowercase()) {
-                            "kotlin" -> "kt"
-                            "java" -> "java"
-                            "python" -> "py"
-                            "javascript" -> "js"
-                            "typescript" -> "ts"
-                            "cpp", "c++" -> "cpp"
-                            "c" -> "c"
-                            "html" -> "html"
-                            "css" -> "css"
-                            "xml" -> "xml"
-                            "json" -> "json"
-                            "yaml", "yml" -> "yml"
-                            "markdown", "md" -> "md"
-                            "sql" -> "sql"
-                            "sh", "bash" -> "sh"
-                            "svg" -> "svg"
-                            else -> "txt"
-                        }
-                        createDocumentLauncher.launch(
-                            "code_${
-                                Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-                            }.$extension"
                         )
+                    } else {
+                        Modifier
                     }
-                    .padding(4.dp)
-                    .size(iconSize)
-            )
-
-            Icon(
-                imageVector = HugeIcons.Copy01,
-                contentDescription = stringResource(id = R.string.code_block_copy),
-                tint = iconTint,
+                ),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .onClick {
+                    .fillMaxWidth()
+                    .background(headerColor)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                CodeBlockHeader(
+                    languageLabel = languageLabel,
+                    showPreview = normalizedLanguage == "html",
+                    actionTextColor = actionTextColor,
+                    onSave = {
+                        val extension = getFileExtension(normalizedLanguage)
+                        createDocumentLauncher.launch(
+                            "code_${Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())}.$extension"
+                        )
+                    },
+                    onCopy = {
                         scope.launch {
                             clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
                         }
-                    }
-                    .padding(4.dp)
-                    .size(iconSize)
-            )
-
-            val normalizedLanguage = language.lowercase()
-            if (canInlinePreview) {
-                Icon(
-                    imageVector = if (previewMode) HugeIcons.Code else HugeIcons.View,
-                    contentDescription = if (previewMode) "Code" else stringResource(id = R.string.code_block_preview),
-                    tint = iconTint,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .onClick {
-                            onTogglePreviewMode()
-                        }
-                        .padding(4.dp)
-                        .size(iconSize)
+                    },
+                    onPreview = {
+                        navController?.navigate(Screen.WebView(content = code.base64Encode()))
+                    },
+                    hapticsEnabled = settings.displaySetting.enableUIHaptics
                 )
             }
 
-            if (completeCodeBlock && normalizedLanguage in PREVIEWABLE_LANGUAGES) {
-                Icon(
-                    imageVector = HugeIcons.Eye,
-                    contentDescription = stringResource(id = R.string.code_block_preview),
-                    tint = iconTint,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .onClick {
-                            val content = buildCodePreviewHtml(code = code, language = normalizedLanguage)
-                            val contentId = WebViewContentCache.store(context.cacheDir, content)
-                            navController.navigate(Screen.WebView(contentId = contentId))
-                        }
-                        .padding(4.dp)
-                        .size(iconSize)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = pulseAlpha }
+                    .background(bodyColor)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                CodeBlockText(
+                    code = code,
+                    language = normalizedLanguage,
+                    expandState = expandState,
+                    autoWrap = autoWrap,
+                    horizontalScrollState = horizontalScrollState,
+                    verticalScrollState = verticalScrollState,
+                    colorPalette = colorPalette,
+                    codeFontFamily = codeFontFamily,
+                    style = style
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(footerColor)
+            ) {
+                CodeBlockFooter(
+                    expanded = expandState.expanded,
+                    footerText = footerText,
+                    footerAction = footerAction,
+                    onToggle = {
+                        haptics.perform(HapticPattern.Pop)
+                        toggle()
+                    }
                 )
             }
         }
@@ -473,62 +402,388 @@ private fun HighlightCodeActions(
 }
 
 @Composable
-private fun CodeBlockPreview(
-    code: String,
-    language: String,
-    modifier: Modifier = Modifier,
+private fun CodeBlockHeader(
+    languageLabel: String,
+    showPreview: Boolean,
+    actionTextColor: Color,
+    onSave: () -> Unit,
+    onCopy: () -> Unit,
+    onPreview: () -> Unit,
+    hapticsEnabled: Boolean,
 ) {
-    val state = rememberWebViewState(
-        data = buildCodePreviewHtml(code = code, language = language),
-        baseUrl = "https://rikkahub.local",
-        mimeType = "text/html",
-        settings = {
-            builtInZoomControls = true
-            displayZoomControls = false
-            useWideViewPort = true
-            loadWithOverviewMode = true
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = languageLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = actionTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-    )
-
-    WebView(
-        state = state,
-        modifier = modifier.clip(RoundedCornerShape(4.dp)),
-    )
-}
-
-private fun buildCodePreviewHtml(code: String, language: String): String {
-    return if (language == "svg") {
-        """<!DOCTYPE html><html><body style="margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;">$code</body></html>"""
-    } else {
-        code
+        Row(
+            modifier = Modifier.height(28.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CodeBlockHeaderActions(
+                showPreview = showPreview,
+                actionTextColor = actionTextColor,
+                onSave = onSave,
+                onCopy = onCopy,
+                onPreview = onPreview,
+                hapticsEnabled = hapticsEnabled
+            )
+        }
     }
 }
 
-class HighlightCodeVisualTransformation(
-    val language: String,
-    val highlighter: CodeHighlighter,
-    val darkMode: Boolean
-) : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val annotatedString = try {
-            val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
-            if (text.text.isEmpty()) {
-                AnnotatedString("")
-            } else {
-                val tokens = highlighter.highlight(text.text, language)
-                buildAnnotatedString {
-                    tokens.forEach { token ->
-                        buildHighlightText(token, colorPalette)
+@Composable
+private fun CodeBlockHeaderActions(
+    showPreview: Boolean,
+    actionTextColor: Color,
+    onSave: () -> Unit,
+    onCopy: () -> Unit,
+    onPreview: () -> Unit,
+    hapticsEnabled: Boolean,
+) {
+    CodeBlockActionButton(
+        icon = Icons.Rounded.Download,
+        onClick = onSave,
+        contentDescription = stringResource(id = R.string.chat_page_save),
+        tint = actionTextColor,
+        hapticsEnabled = hapticsEnabled
+    )
+    CodeBlockActionButton(
+        icon = Icons.Rounded.ContentCopy,
+        onClick = onCopy,
+        contentDescription = stringResource(id = R.string.code_block_copy),
+        tint = actionTextColor,
+        hapticsEnabled = hapticsEnabled
+    )
+    if (showPreview) {
+        CodeBlockActionButton(
+            icon = Icons.Rounded.PlayArrow,
+            onClick = onPreview,
+            contentDescription = stringResource(id = R.string.code_block_preview),
+            tint = MaterialTheme.colorScheme.primary,
+            hapticsEnabled = hapticsEnabled
+        )
+    }
+}
+
+@Composable
+internal fun CodeBlockActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    contentDescription: String?,
+    tint: Color,
+    hapticsEnabled: Boolean,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.85f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+        label = "code_action_scale"
+    )
+    val haptics = rememberPremiumHaptics(enabled = hapticsEnabled)
+
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .size(28.dp)
+            .clip(AppShapes.ButtonPill)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current
+            ) {
+                haptics.perform(HapticPattern.Pop)
+                onClick()
+            }
+            .semantics { role = Role.Button },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(16.dp),
+            tint = tint
+        )
+    }
+}
+
+@Composable
+private fun CodeBlockText(
+    code: String,
+    language: String,
+    expandState: CodeBlockState,
+    autoWrap: Boolean,
+    horizontalScrollState: androidx.compose.foundation.ScrollState,
+    verticalScrollState: androidx.compose.foundation.ScrollState,
+    colorPalette: me.rerere.highlight.HighlightTextColorPalette,
+    codeFontFamily: FontFamily?,
+    style: TextStyle?,
+) {
+    val textStyle = LocalTextStyle.current.merge(style)
+    val previewLikeState = expandState != CodeBlockState.Expanded
+    val maxHeight = codeBlockMaxHeight(expandState)
+
+    val contentModifier = Modifier
+        .testTag(CODE_BLOCK_BODY_TAG)
+        .fillMaxWidth()
+        .let {
+            when {
+                maxHeight != null && expandState == CodeBlockState.Preview -> {
+                    it
+                        .fadeEdges(fadeTop = true, fadeBottom = true)
+                        .heightIn(max = maxHeight.dp)
+                        .verticalScroll(verticalScrollState)
+                }
+                maxHeight != null -> {
+                    it
+                        .fadeEdges(fadeTop = false, fadeBottom = true)
+                        .heightIn(max = maxHeight.dp)
+                }
+                else -> it
+            }
+        }
+
+    Column(modifier = contentModifier) {
+        SelectionContainer {
+            HighlightText(
+                code = code,
+                language = language,
+                modifier = Modifier.then(
+                    if (autoWrap || previewLikeState && expandState == CodeBlockState.Collapsed) {
+                        Modifier
+                    } else {
+                        Modifier.horizontalScroll(horizontalScrollState)
                     }
+                ),
+                fontSize = textStyle.fontSize,
+                lineHeight = textStyle.lineHeight,
+                colors = colorPalette,
+                overflow = TextOverflow.Visible,
+                softWrap = autoWrap || expandState == CodeBlockState.Collapsed,
+                fontFamily = codeFontFamily ?: FontFamily.Monospace
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CodeBlockFooter(
+    expanded: Boolean,
+    footerText: String,
+    footerAction: CodeBlockFooterAction,
+    onToggle: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.85f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+        label = "code_footer_scale"
+    )
+
+    Row(
+        modifier = Modifier
+            .testTag(CODE_BLOCK_FOOTER_TAG)
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onToggle
+            )
+            .padding(vertical = 12.dp)
+            .semantics {
+                role = Role.Button
+                stateDescription = footerAction.name
+            },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = footerText,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+internal fun normalizeCodeBlockLanguage(language: String): String {
+    val token = language
+        .lineSequence()
+        .firstOrNull()
+        ?.trim()
+        ?.substringBefore(' ')
+        ?.substringBefore('\t')
+        ?.trim('.', '{', '}', ',', ';', ':', '"', '\'')
+        ?: ""
+    val normalized = token
+        .removePrefix("language-")
+        .removePrefix("lang-")
+        .lowercase()
+
+    return when (normalized) {
+        "", "plain", "text", "txt", "none" -> "plaintext"
+        "kt", "kts" -> "kotlin"
+        "js", "mjs", "cjs" -> "javascript"
+        "ts" -> "typescript"
+        "py", "py3" -> "python"
+        "rb" -> "ruby"
+        "rs" -> "rust"
+        "golang" -> "go"
+        "sh", "shell", "zsh" -> "bash"
+        "ps", "pwsh" -> "powershell"
+        "c++" -> "cpp"
+        "c#", "cs" -> "csharp"
+        "objective-c", "objc" -> "objectivec"
+        "md" -> "markdown"
+        "yml" -> "yaml"
+        "jsonl" -> "json"
+        "dockerfile" -> "docker"
+        "plantuml" -> "plant-uml"
+        else -> normalized
+    }
+}
+
+private fun getLanguageDisplayName(language: String): String {
+    return when (language.lowercase()) {
+        "kotlin", "kt" -> "Kotlin"
+        "java" -> "Java"
+        "python", "py" -> "Python"
+        "javascript", "js" -> "JavaScript"
+        "typescript", "ts" -> "TypeScript"
+        "cpp", "c++" -> "C++"
+        "csharp", "c#" -> "C#"
+        "c" -> "C"
+        "html" -> "HTML"
+        "css" -> "CSS"
+        "xml" -> "XML"
+        "json" -> "JSON"
+        "yaml", "yml" -> "YAML"
+        "markdown", "md" -> "Markdown"
+        "sql" -> "SQL"
+        "sh", "bash", "shell" -> "Shell"
+        "swift" -> "Swift"
+        "rust", "rs" -> "Rust"
+        "go" -> "Go"
+        "ruby", "rb" -> "Ruby"
+        "php" -> "PHP"
+        "dart" -> "Dart"
+        "lua" -> "Lua"
+        "r" -> "R"
+        "scala" -> "Scala"
+        "groovy" -> "Groovy"
+        "perl" -> "Perl"
+        "haskell", "hs" -> "Haskell"
+        "clojure", "clj" -> "Clojure"
+        "elixir", "ex" -> "Elixir"
+        "erlang", "erl" -> "Erlang"
+        "docker", "dockerfile" -> "Dockerfile"
+        "powershell" -> "PowerShell"
+        "plant-uml" -> "PlantUML"
+        "toml" -> "TOML"
+        "ini" -> "INI"
+        "graphql", "gql" -> "GraphQL"
+        "mermaid" -> "Mermaid"
+        else -> language.replaceFirstChar { it.uppercaseChar() }
+    }
+}
+
+private fun getFileExtension(language: String): String {
+    return when (language.lowercase()) {
+        "kotlin" -> "kt"
+        "java" -> "java"
+        "python" -> "py"
+        "javascript" -> "js"
+        "typescript" -> "ts"
+        "cpp", "c++" -> "cpp"
+        "csharp", "c#" -> "cs"
+        "c" -> "c"
+        "html" -> "html"
+        "css" -> "css"
+        "xml" -> "xml"
+        "json" -> "json"
+        "yaml", "yml" -> "yml"
+        "markdown", "md" -> "md"
+        "sql" -> "sql"
+        "sh", "bash" -> "sh"
+        "powershell" -> "ps1"
+        "docker", "dockerfile" -> "Dockerfile"
+        else -> "txt"
+    }
+}
+
+
+
+@Composable
+fun rememberHighlightCodeVisualTransformation(
+    code: String,
+    language: String,
+): VisualTransformation {
+    val highlighter = LocalHighlighter.current
+    val darkMode = LocalDarkMode.current
+    val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
+    val normalizedLanguage = remember(language) { normalizeCodeBlockLanguage(language) }
+    
+    val highlighted by produceState<AnnotatedString?>(initialValue = null, code, normalizedLanguage, darkMode) {
+        try {
+            val tokens = highlighter.highlight(code, normalizedLanguage)
+            value = buildAnnotatedString {
+                tokens.forEach { token ->
+                    buildHighlightText(token, colorPalette)
                 }
             }
         } catch (e: Exception) {
-            AnnotatedString(text.text)
+            e.printStackTrace()
+            value = AnnotatedString(code)
         }
+    }
 
-        return TransformedText(
-            text = annotatedString,
-            offsetMapping = OffsetMapping.Identity
-        )
+    return remember(highlighted) {
+        VisualTransformation { text ->
+            val currentHighlight = highlighted
+            if (currentHighlight != null && currentHighlight.text == text.text) {
+                TransformedText(
+                    text = currentHighlight,
+                    offsetMapping = OffsetMapping.Identity
+                )
+            } else {
+                TransformedText(
+                    text = text,
+                    offsetMapping = OffsetMapping.Identity
+                )
+            }
+        }
     }
 }

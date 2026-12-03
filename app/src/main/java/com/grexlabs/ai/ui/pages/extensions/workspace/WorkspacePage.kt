@@ -1,24 +1,30 @@
 package com.grexlabs.ai.ui.pages.extensions.workspace
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -31,109 +37,95 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Add01
-import me.rerere.hugeicons.stroke.CloudServer
-import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.FolderCode
-import me.rerere.hugeicons.stroke.PencilEdit01
+import com.grexlabs.ai.R
 import com.grexlabs.ai.Screen
 import com.grexlabs.ai.data.db.entity.WorkspaceEntity
-import androidx.compose.ui.res.stringResource
-import com.grexlabs.ai.R
-import com.grexlabs.ai.ui.components.ai.ExtensionEmptyState
 import com.grexlabs.ai.ui.components.nav.BackButton
-import com.grexlabs.ai.ui.components.ui.CardGroup
-import com.grexlabs.ai.ui.components.ui.CardGroupIcon
-import com.grexlabs.ai.ui.components.ui.ItemAction
-import com.grexlabs.ai.ui.components.ui.ItemActionMenu
+import com.grexlabs.ai.ui.components.nav.OneUITopAppBar
+import com.grexlabs.ai.ui.components.ui.ItemPosition
+import com.grexlabs.ai.ui.components.ui.PhysicsSwipeToDelete
 import com.grexlabs.ai.ui.context.LocalNavController
-import com.grexlabs.ai.ui.theme.CustomColors
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+import com.grexlabs.ai.ui.theme.AppShapes
+import com.grexlabs.ai.ui.theme.LocalDarkMode
 import com.grexlabs.ai.utils.plus
-import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
     val navController = LocalNavController.current
+    val haptics = rememberPremiumHaptics()
     val workspaces by vm.workspaces.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    var showTypeSheet by rememberSaveable { mutableStateOf(false) }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
-    var editTarget by remember { mutableStateOf<WorkspaceEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<WorkspaceEntity?>(null) }
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.workspace_page_title)) },
+            OneUITopAppBar(
+                title = stringResource(R.string.workspace_page_title),
                 navigationIcon = { BackButton() },
                 scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showTypeSheet = true }) {
-                Icon(HugeIcons.Add01, contentDescription = null)
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                FloatingActionButton(
+                    onClick = {
+                        haptics.perform(HapticPattern.Pop)
+                        showAddDialog = true
+                    },
+                    shape = AppShapes.CardLarge,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.workspace_page_create))
+                }
             }
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding + PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
+            contentPadding = innerPadding + PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (workspaces.isEmpty()) {
                 item {
-                    ExtensionEmptyState(
-                        message = stringResource(R.string.workspace_page_empty),
-                        description = stringResource(R.string.workspace_page_empty_desc),
-                        icon = HugeIcons.FolderCode,
-                    )
+                    EmptyWorkspaceState()
                 }
             }
 
-            items(workspaces, key = { it.id }) { workspace ->
-                WorkspaceItem(
-                    workspace = workspace,
-                    onRename = { editTarget = workspace },
-                    onDelete = { deleteTarget = workspace },
-                    onOpen = { navController.navigate(Screen.WorkspaceDetail(workspace.id)) },
-                )
-            }
-        }
-    }
+            itemsIndexed(workspaces, key = { _, workspace -> workspace.id }) { index, workspace ->
+                val position = when {
+                    workspaces.size == 1 -> ItemPosition.ONLY
+                    index == 0 -> ItemPosition.FIRST
+                    index == workspaces.lastIndex -> ItemPosition.LAST
+                    else -> ItemPosition.MIDDLE
+                }
 
-    if (showTypeSheet) {
-        ModalBottomSheet(onDismissRequest = { showTypeSheet = false }) {
-            CardGroup(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                title = { Text(stringResource(R.string.workspace_page_create)) },
-            ) {
-                item(
-                    onClick = {
-                        showTypeSheet = false
-                        showAddDialog = true
+                WorkspaceCard(
+                    workspace = workspace,
+                    position = position,
+                    onDelete = { deleteTarget = workspace },
+                    onOpen = {
+                        haptics.perform(HapticPattern.Pop)
+                        navController.navigate(Screen.WorkspaceDetail(workspace.id))
                     },
-                    leadingContent = { CardGroupIcon(HugeIcons.FolderCode) },
-                    supportingContent = { Text(stringResource(R.string.workspace_page_type_local_desc)) },
-                    headlineContent = { Text(stringResource(R.string.workspace_page_type_local)) },
-                )
-                item(
-                    onClick = {
-                        showTypeSheet = false
-                        navController.navigate(Screen.WorkspaceSshEditor())
-                    },
-                    leadingContent = { CardGroupIcon(HugeIcons.CloudServer) },
-                    supportingContent = { Text(stringResource(R.string.workspace_page_type_ssh_desc)) },
-                    headlineContent = { Text(stringResource(R.string.workspace_page_type_ssh)) },
                 )
             }
         }
@@ -152,89 +144,121 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
         )
     }
 
-    editTarget?.let { workspace ->
-        EditWorkspaceDialog(
-            title = stringResource(R.string.workspace_page_rename),
-            initialName = workspace.name,
-            existingNames = workspaces.filter { it.id != workspace.id }.map { it.name.trim() }.toSet(),
-            onDismiss = { editTarget = null },
-            onConfirm = { name ->
-                vm.rename(workspace, name)
-                editTarget = null
+    deleteTarget?.let { workspace ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.workspace_page_delete)) },
+            text = { Text(stringResource(R.string.workspace_page_delete_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.perform(HapticPattern.Thud)
+                        vm.delete(workspace)
+                        deleteTarget = null
+                    }
+                ) {
+                    Text(stringResource(R.string.common_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { 
+                    haptics.perform(HapticPattern.Pop)
+                    deleteTarget = null 
+                }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             },
         )
-    }
-
-    RikkaConfirmDialog(
-        show = deleteTarget != null,
-        title = stringResource(R.string.workspace_page_delete),
-        confirmText = stringResource(R.string.common_delete),
-        dismissText = stringResource(R.string.common_cancel),
-        onConfirm = {
-            deleteTarget?.let { vm.delete(it) }
-            deleteTarget = null
-        },
-        onDismiss = { deleteTarget = null },
-    ) {
-        Text(stringResource(R.string.workspace_page_delete_confirm))
     }
 }
 
 @Composable
-private fun WorkspaceItem(
+private fun EmptyWorkspaceState() {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (LocalDarkMode.current) {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+        ),
+        shape = AppShapes.CardLarge
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                )
+                Text(
+                    text = stringResource(R.string.workspace_page_empty),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(R.string.workspace_page_empty_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceCard(
     workspace: WorkspaceEntity,
-    onRename: () -> Unit,
+    position: ItemPosition,
     onDelete: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    Surface(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = CustomColors.listItemColors.containerColor,
-    ) {
-        Row(
+    PhysicsSwipeToDelete(
+        position = position,
+        onDelete = onDelete,
+    ) { shape ->
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .clickable(onClick = onOpen),
+            shape = shape,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            CardGroupIcon(if (workspace.isSsh()) HugeIcons.CloudServer else HugeIcons.FolderCode)
-            Column(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = workspace.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = workspace.statusLabel(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = workspace.name,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = workspace.shellStatus.toShellStatusLabel(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            ItemActionMenu(
-                actions = listOf(
-                    ItemAction(
-                        text = stringResource(R.string.common_rename),
-                        icon = HugeIcons.PencilEdit01,
-                        onClick = onRename,
-                    ),
-                    ItemAction(
-                        text = stringResource(R.string.common_delete),
-                        icon = HugeIcons.Delete01,
-                        destructive = true,
-                        onClick = onDelete,
-                    ),
-                )
-            )
         }
     }
 }
@@ -262,6 +286,7 @@ private fun EditWorkspaceDialog(
                 label = { Text(stringResource(R.string.workspace_page_name)) },
                 singleLine = true,
                 isError = isDuplicate,
+                shape = AppShapes.InputField,
                 supportingText = if (isDuplicate) {
                     { Text(stringResource(R.string.workspace_page_name_duplicate)) }
                 } else null,

@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.DefaultAlpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -15,12 +17,13 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.request.error
 import coil3.request.placeholder
 import com.grexlabs.ai.R
 import com.grexlabs.ai.ui.components.ui.ImagePreviewDialog
+import com.grexlabs.ai.ui.components.ui.LocalExportContext
 import com.grexlabs.ai.ui.modifier.shimmer
 import com.grexlabs.ai.ui.theme.LocalDarkMode
-import me.rerere.ui.components.LocalExportContext
 
 @Composable
 fun ZoomableAsyncImage(
@@ -30,6 +33,7 @@ fun ZoomableAsyncImage(
     alignment: Alignment = Alignment.Center,
     contentScale: ContentScale = ContentScale.Fit,
     alpha: Float = DefaultAlpha,
+    onSizeResolved: ((Size) -> Unit)? = null,
 ) {
     var showImageViewer by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -38,10 +42,17 @@ fun ZoomableAsyncImage(
     val coilModel = ImageRequest.Builder(context)
         .data(model)
         .placeholder(placeholder)
+        .error(placeholder)
         .crossfade(false)
         .allowHardware(!export)
+        .apply {
+            if (model != null && model.startsWith("data:")) {
+                // Avoid hashing massive base64 strings on the main thread
+                memoryCacheKey(model.take(200))
+            }
+        }
         .build()
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember(model) { mutableStateOf(!model.isNullOrBlank()) }
     AsyncImage(
         model = coilModel,
         contentDescription = contentDescription,
@@ -56,16 +67,21 @@ fun ZoomableAsyncImage(
         onLoading = {
             loading = true
         },
-        onSuccess = {
+        onSuccess = { state ->
             loading = false
+            val size = state.painter.intrinsicSize
+            if (onSizeResolved != null && size.isSpecified && size.height > 0f && size.width > 0f) {
+                onSizeResolved(size)
+            }
         },
         onError = {
             loading = false
         },
     )
     if (showImageViewer) {
-        ImagePreviewDialog(images = listOf(model ?: "")) {
-            showImageViewer = false
-        }
+        ImagePreviewDialog(
+            images = listOf(model ?: ""),
+            onDismissRequest = { showImageViewer = false }
+        )
     }
 }

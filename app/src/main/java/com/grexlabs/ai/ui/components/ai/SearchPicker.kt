@@ -1,407 +1,562 @@
 package com.grexlabs.ai.ui.components.ai
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
-import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ModalBottomSheet
+import com.grexlabs.ai.ui.components.ui.HapticSwitch
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.graphics.shapes.RoundedPolygon
-import androidx.compose.ui.util.fastForEachIndexed
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import com.grexlabs.ai.ui.components.ui.ToastType
+import com.grexlabs.ai.ui.context.LocalToaster
+import kotlinx.coroutines.launch
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
-import me.rerere.ai.provider.supportsBuiltInSearch
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.AiSearch02
-import me.rerere.hugeicons.stroke.ArrowLeft01
-import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.GlobalSearch
-import me.rerere.hugeicons.stroke.SearchRemove
-import me.rerere.hugeicons.stroke.Settings03
+import com.grexlabs.ai.ui.modifier.lastChatSheetContainerColor
+import com.grexlabs.ai.ui.theme.AppShapes
+import com.grexlabs.ai.ui.theme.LocalDarkMode
 import com.grexlabs.ai.R
 import com.grexlabs.ai.Screen
+import com.grexlabs.ai.data.ai.models.ModelCatalogService
+import com.grexlabs.ai.data.ai.models.ModelCatalogSnapshot
 import com.grexlabs.ai.data.datastore.Settings
-import com.grexlabs.ai.data.datastore.findProvider
-import com.grexlabs.ai.ui.components.ui.AutoAIIcon
+import com.grexlabs.ai.data.datastore.SettingsStore
+import com.grexlabs.ai.ui.components.ui.SearchProviderIcon
+import com.grexlabs.ai.ui.components.ui.Tag
+import com.grexlabs.ai.ui.components.ui.TagType
+import com.grexlabs.ai.ui.components.ui.ToggleSurface
 import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.ui.pages.setting.SearchAbilityTagLine
+import me.rerere.search.SearchService
+import me.rerere.search.SearchServiceOptions
+import com.grexlabs.ai.ui.hooks.rememberAmoledDarkMode
+import org.koin.compose.koinInject
 
-enum class SearchMode {
-    OFF,
-    LOCAL,
-    BUILT_IN,
-}
+import androidx.compose.ui.graphics.Shape
 
-private val modeShapes = SearchMode.entries.map { it.shape() }
-
-internal fun searchModeOf(enableSearch: Boolean, model: Model?): SearchMode = when {
-    // 模型已开启内置搜索（可能是不支持的模型残留的孤儿状态）
-    model?.tools?.contains(BuiltInTools.Search) == true -> SearchMode.BUILT_IN
-    enableSearch -> SearchMode.LOCAL
-    else -> SearchMode.OFF
-}
-
-// 加号 sheet 里的联网搜索入口
 @Composable
-internal fun SearchPickerListItem(
+fun SearchPickerButton(
     enableSearch: Boolean,
     settings: Settings,
-    model: Model?,
-    shapes: ListItemShapes,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val mode = searchModeOf(enableSearch, model)
-    val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
-
-    SegmentedListItem(
-        onClick = onClick,
-        shapes = shapes,
-        modifier = modifier,
-        leadingContent = {
-            if (mode == SearchMode.LOCAL && currentService != null) {
-                AutoAIIcon(
-                    name = currentService.displayName,
-                    modifier = Modifier.size(24.dp),
-                )
-            } else {
-                Icon(
-                    imageVector = mode.icon(),
-                    contentDescription = null,
-                )
-            }
-        },
-        supportingContent = {
-            Text(
-                text = when (mode) {
-                    SearchMode.OFF -> stringResource(R.string.search_picker_status_off)
-                    SearchMode.LOCAL -> currentService?.displayName
-                        ?: stringResource(R.string.search_picker_local_title)
-
-                    SearchMode.BUILT_IN -> stringResource(R.string.search_picker_model_title)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-    ) {
-        Text(stringResource(R.string.use_web_search))
-    }
-}
-
-// 联网搜索页，作为子页面嵌在加号 sheet 里
-@Composable
-internal fun SearchPickerPage(
-    enableSearch: Boolean,
-    settings: Settings,
+    shape: Shape = com.grexlabs.ai.ui.theme.AppShapes.CardMedium,
+    onToggleSearch: (Boolean) -> Unit,
+    onUpdateSearchService: (Int) -> Unit,
     model: Model?,
-    onUpdateSearchMode: (SearchMode) -> Unit,
-    onSelectProvider: () -> Unit,
-    onBack: () -> Unit,
-    onDismissAll: () -> Unit,
+    selectedProviderIndex: Int = -1, // -1 means use global setting, otherwise use this index
+    isBuiltInMode: Boolean = false, // true when assistant's searchMode is BuiltIn
+    preferBuiltInSearch: Boolean = false, // true when prefer built-in search toggle is ON
+    onTogglePreferBuiltInSearch: (Boolean) -> Unit = {}, // callback to update assistant.preferBuiltInSearch
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    onlyIcon: Boolean = false
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-    ) {
-        SheetHeader(
-            title = stringResource(R.string.use_web_search),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
-        SearchPicker(
-            enableSearch = enableSearch,
-            settings = settings,
-            model = model,
-            onUpdateSearchMode = onUpdateSearchMode,
-            onSelectProvider = onSelectProvider,
-            onDismiss = onDismissAll,
-        )
-    }
-}
-
-@Composable
-private fun SearchPicker(
-    enableSearch: Boolean,
-    settings: Settings,
-    model: Model?,
-    onUpdateSearchMode: (SearchMode) -> Unit,
-    onSelectProvider: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val navBackStack = LocalNavController.current
-
-    val provider = model?.findProvider(settings.providers)
-    val supportsBuiltInSearch = provider?.supportsBuiltInSearch == true
-    val currentMode = searchModeOf(enableSearch, model)
-    // 模型支持内置搜索，或已开启内置搜索（后者保证残留状态也能被关闭）时显示模型搜索选项
-    val showModelSearch = model != null && (supportsBuiltInSearch || currentMode == SearchMode.BUILT_IN)
-    val modes = buildList {
-        add(SearchMode.OFF)
-        add(SearchMode.LOCAL)
-        if (showModelSearch) add(SearchMode.BUILT_IN)
-    }
-
-    val currentService = settings.searchServices.getOrNull(settings.searchServiceSelected)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .padding(bottom = 16.dp),
-    ) {
-        val enabled = currentMode != SearchMode.OFF
-        // 子页面头部已经有标题，这里不再重复
-        PickerValueHeader(
-            title = null,
-            value = currentMode,
-            hint = when (currentMode) {
-                SearchMode.OFF -> stringResource(R.string.search_picker_off_description)
-                SearchMode.LOCAL -> stringResource(R.string.search_picker_local_description)
-                SearchMode.BUILT_IN -> stringResource(R.string.search_picker_model_description)
-            },
-            modifier = Modifier.padding(bottom = 16.dp),
-            label = {
-                when (it) {
-                    SearchMode.OFF -> stringResource(R.string.search_picker_status_off)
-                    SearchMode.LOCAL -> stringResource(R.string.search_picker_local_title)
-                    SearchMode.BUILT_IN -> stringResource(R.string.search_picker_model_title)
-                }
-            },
-        ) {
-            PickerHero(
-                shapes = modeShapes,
-                index = currentMode.ordinal,
-                icon = currentMode.icon(),
-                containerColor = if (enabled) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-                contentColor = if (enabled) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+    val toaster = LocalToaster.current
+    val modelCatalogService: ModelCatalogService = koinInject()
+    val catalogSnapshot by modelCatalogService.snapshotFlow.collectAsStateWithLifecycle()
+    var showSearchPicker by remember { mutableStateOf(false) }
+    
+    // Track the last valid provider index locally to persist across on/off toggles
+    // This prevents "jumping" when toggling search off and back on
+    var lastValidProviderIndex by remember { mutableStateOf(
+        if (selectedProviderIndex >= 0) selectedProviderIndex 
+        else settings.searchServiceSelected.coerceIn(0, (settings.searchServices.size - 1).coerceAtLeast(0))
+    ) }
+    
+    // Update lastValidProviderIndex when a valid external index is provided
+    LaunchedEffect(selectedProviderIndex) {
+        if (selectedProviderIndex >= 0 && selectedProviderIndex < settings.searchServices.size) {
+            lastValidProviderIndex = selectedProviderIndex
         }
+    }
+    
+    // Use the external index if valid, otherwise use our tracked last valid index
+    val effectiveProviderIndex = if (selectedProviderIndex >= 0 && selectedProviderIndex < settings.searchServices.size) {
+        selectedProviderIndex
+    } else {
+        lastValidProviderIndex.coerceIn(0, (settings.searchServices.size - 1).coerceAtLeast(0))
+    }
+    val currentService = settings.searchServices.getOrNull(effectiveProviderIndex)
+    val modelSupportsBuiltInSearch = model?.tools?.contains(BuiltInTools.Search) == true
+    val builtInSearchEnabled = isBuiltInMode || (preferBuiltInSearch && modelSupportsBuiltInSearch)
 
-        // 连接式按钮组，选中项更宽并带图标
+    ToggleSurface(
+        modifier = modifier,
+        checked = enableSearch || builtInSearchEnabled,
+        checkedColor = Color.Transparent,
+        uncheckedColor = Color.Transparent,
+        contentColor = contentColor,
+        onClick = {
+            showSearchPicker = true
+        }
+    ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                .padding(if (onlyIcon) 8.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            modes.fastForEachIndexed { index, mode ->
-                val selected = mode == currentMode
-                val weight by animateFloatAsState(
-                    targetValue = if (selected) 1.3f else 1f,
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                )
-                ToggleButton(
-                    checked = selected,
-                    onCheckedChange = { if (!selected) onUpdateSearchMode(mode) },
-                    modifier = Modifier
-                        .weight(weight)
-                        .heightIn(min = 52.dp)
-                        .semantics { role = Role.RadioButton },
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    AnimatedVisibility(
-                        visible = selected,
-                        enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
-                        exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
-                    ) {
-                        Row {
-                            Icon(
-                                imageVector = mode.icon(),
-                                contentDescription = null,
-                                modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                            )
-                            Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
-                        }
-                    }
-                    Text(
-                        text = when (mode) {
-                            SearchMode.OFF -> stringResource(R.string.search_picker_off)
-                            SearchMode.LOCAL -> stringResource(R.string.search_picker_local_title)
-                            SearchMode.BUILT_IN -> stringResource(R.string.search_picker_model_title)
-                        },
-                        // 三个按钮并排时较长的译文放不下，自动缩小字号
-                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
+            Box(
+                modifier = Modifier.size(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Show globe icon when: using built-in search, or no provider selected, or search is off
+                // Show provider icon only when: search is on, NOT using built-in, and has a provider
+                if (enableSearch && !builtInSearchEnabled && currentService != null) {
+                    val searchProviderName = SearchServiceOptions.TYPES[currentService::class] ?: "Search"
+                    SearchProviderIcon(
+                        name = searchProviderName,
+                        service = currentService,
+                        catalogSnapshot = catalogSnapshot,
+                        color = Color.Transparent
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Public,
+                        contentDescription = stringResource(R.string.use_web_search),
                     )
                 }
             }
         }
+    }
 
-        AnimatedVisibility(
-            visible = currentMode == SearchMode.LOCAL,
-            enter = expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
-            exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
+    if (showSearchPicker) {
+        ModalBottomSheet(
+        containerColor = lastChatSheetContainerColor(),
+            onDismissRequest = { showSearchPicker = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
-            SegmentedListItem(
-                onClick = onSelectProvider,
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-                modifier = Modifier.padding(top = 12.dp),
-                leadingContent = {
-                    if (currentService != null) {
-                        AutoAIIcon(
-                            name = currentService.displayName,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    } else {
-                        Icon(HugeIcons.GlobalSearch, contentDescription = null)
-                    }
-                },
-                supportingContent = currentService?.let {
-                    { SearchAbilityTagLine(options = it) }
-                },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // 搜索设置只和本地搜索的服务商有关，跟着这一行一起出现
-                        IconButton(
-                            onClick = {
-                                onDismiss()
-                                navBackStack.navigate(Screen.SettingSearch)
-                            }
-                        ) {
-                            Icon(
-                                imageVector = HugeIcons.Settings03,
-                                contentDescription = stringResource(R.string.search_picker_title),
-                            )
-                        }
-                        Icon(HugeIcons.ArrowRight01, contentDescription = null)
-                    }
-                },
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .padding(bottom = 16.dp), // Extra padding at bottom for navigation bar
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = currentService?.displayName
-                        ?: stringResource(R.string.search_picker_select_provider)
+                    text = stringResource(R.string.search_picker_title),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                SearchPicker(
+                    enableSearch = enableSearch,
+                    settings = settings,
+                    onToggleSearch = { enabled ->
+                        if (enabled) {
+                            // When turning on, also set the provider to the last known valid index
+                            onUpdateSearchService(effectiveProviderIndex)
+                        }
+                        onToggleSearch(enabled)
+                    },
+                    onUpdateSearchService = { index ->
+                        lastValidProviderIndex = index
+                        onUpdateSearchService(index)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth(),
+                    model = model,
+                    selectedProviderIndex = effectiveProviderIndex,
+                    preferBuiltInSearch = preferBuiltInSearch,
+                    onTogglePreferBuiltInSearch = onTogglePreferBuiltInSearch,
+                    onDismiss = {
+                        showSearchPicker = false
+                    }
                 )
             }
         }
     }
 }
 
-private fun SearchMode.icon(): ImageVector = when (this) {
-    SearchMode.OFF -> HugeIcons.SearchRemove
-    SearchMode.LOCAL -> HugeIcons.GlobalSearch
-    SearchMode.BUILT_IN -> HugeIcons.AiSearch02
-}
 
-private fun SearchMode.shape(): RoundedPolygon = when (this) {
-    SearchMode.OFF -> MaterialShapes.Circle
-    SearchMode.LOCAL -> MaterialShapes.Cookie6Sided
-    SearchMode.BUILT_IN -> MaterialShapes.Cookie9Sided
+@Composable
+internal fun SearchPicker(
+    enableSearch: Boolean,
+    settings: Settings,
+    model: Model?,
+    modifier: Modifier = Modifier,
+    onToggleSearch: (Boolean) -> Unit,
+    onUpdateSearchService: (Int) -> Unit,
+    selectedProviderIndex: Int = -1,
+    preferBuiltInSearch: Boolean = false,
+    onTogglePreferBuiltInSearch: (Boolean) -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    val navBackStack = LocalNavController.current
+    val modelSupportsBuiltInSearch = model?.tools?.contains(BuiltInTools.Search) == true
+
+    // 模型内置搜索 (only show if model supports it)
+    if (modelSupportsBuiltInSearch) {
+        BuiltInSearchSetting(
+            preferBuiltInSearch = preferBuiltInSearch,
+            onTogglePreferBuiltInSearch = onTogglePreferBuiltInSearch
+        )
+    }
+
+    // 显示搜索服务选择 (always show, but selection only applies when not using built-in)
+    AppSearchSettings(
+        enableSearch = enableSearch,
+        onDismiss = onDismiss,
+        navBackStack = navBackStack,
+        onToggleSearch = onToggleSearch,
+        modifier = modifier,
+        settings = settings,
+        selectedProviderIndex = selectedProviderIndex,
+        onUpdateSearchService = onUpdateSearchService
+    )
 }
 
 @Composable
-internal fun SearchProviderPicker(
+private fun AppSearchSettings(
+    enableSearch: Boolean,
+    onDismiss: () -> Unit,
+    navBackStack: NavHostController,
+    onToggleSearch: (Boolean) -> Unit,
+    modifier: Modifier,
     settings: Settings,
-    onUpdateSearchService: (Int) -> Unit,
-    onBack: () -> Unit,
+    selectedProviderIndex: Int = -1,
+    onUpdateSearchService: (Int) -> Unit
 ) {
-    val services = settings.searchServices
+    val amoledMode by rememberAmoledDarkMode()
+    val isDarkMode = LocalDarkMode.current
+    val modelCatalogService: ModelCatalogService = koinInject()
+    val catalogSnapshot by modelCatalogService.snapshotFlow.collectAsStateWithLifecycle()
+    val isAmoled = amoledMode && isDarkMode
+    
+    val numProviders = settings.searchServices.size
+    
+    // Calculate total items for position-based corners
+    // Items: Web Search Toggle + all search providers
+    val totalItems = 1 + numProviders
+    
+    // Position-based corner shape calculator
+    fun getItemShape(index: Int, totalCount: Int, isSelected: Boolean): RoundedCornerShape {
+        if (isSelected) return AppShapes.ButtonPill
+        return when {
+            totalCount == 1 -> AppShapes.ListItem
+            index == 0 -> AppShapes.ListItemFirst
+            index == totalCount - 1 -> AppShapes.ListItemLast
+            else -> AppShapes.ListItemMiddle
+        }
+    }
+    
     Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        // If no providers, just show the toggle
+        if (numProviders == 0) {
+            SearchToggleItem(
+                enableSearch = enableSearch,
+                onToggleSearch = onToggleSearch,
+                onDismiss = onDismiss,
+                navBackStack = navBackStack,
+                shape = AppShapes.ListItem,
+                isAmoled = isAmoled,
+                isDarkMode = isDarkMode
+            )
+        }
+        // If 1 provider, show toggle only (no selection needed)
+        else if (numProviders == 1) {
+            SearchToggleItem(
+                enableSearch = enableSearch,
+                onToggleSearch = onToggleSearch,
+                onDismiss = onDismiss,
+                navBackStack = navBackStack,
+                shape = AppShapes.ListItem,
+                isAmoled = isAmoled,
+                isDarkMode = isDarkMode
+            )
+        }
+        // If 2 providers, group toggle + providers together
+        else if (numProviders == 2) {
+            // Toggle at position 0
+            SearchToggleItem(
+                enableSearch = enableSearch,
+                onToggleSearch = onToggleSearch,
+                onDismiss = onDismiss,
+                navBackStack = navBackStack,
+                shape = getItemShape(0, totalItems, false),
+                isAmoled = isAmoled,
+                isDarkMode = isDarkMode
+            )
+            // Providers at positions 1-2
+            settings.searchServices.forEachIndexed { index, service ->
+                val isSelected = enableSearch && selectedProviderIndex == index
+                SearchProviderItem(
+                    service = service,
+                    isSelected = isSelected,
+                    onClick = { onUpdateSearchService(index) },
+                    shape = getItemShape(index + 1, totalItems, isSelected),
+                    isAmoled = isAmoled,
+                    isDarkMode = isDarkMode,
+                    index = index + 1,
+                    totalCount = totalItems,
+                    catalogSnapshot = catalogSnapshot
+                )
+            }
+        }
+        // 3+ providers: grouped list with last item spanning 2 columns behavior (simplified to list)
+        else {
+            // Toggle at position 0
+            SearchToggleItem(
+                enableSearch = enableSearch,
+                onToggleSearch = onToggleSearch,
+                onDismiss = onDismiss,
+                navBackStack = navBackStack,
+                shape = getItemShape(0, totalItems, false),
+                isAmoled = isAmoled,
+                isDarkMode = isDarkMode
+            )
+            // All providers
+            settings.searchServices.forEachIndexed { index, service ->
+                val isSelected = enableSearch && selectedProviderIndex == index
+                SearchProviderItem(
+                    service = service,
+                    isSelected = isSelected,
+                    onClick = { onUpdateSearchService(index) },
+                    shape = getItemShape(index + 1, totalItems, isSelected),
+                    isAmoled = isAmoled,
+                    isDarkMode = isDarkMode,
+                    index = index + 1,
+                    totalCount = totalItems,
+                    catalogSnapshot = catalogSnapshot
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchToggleItem(
+    enableSearch: Boolean,
+    onToggleSearch: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    navBackStack: NavHostController,
+    shape: RoundedCornerShape,
+    isAmoled: Boolean,
+    isDarkMode: Boolean
+) {
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.7f)
-            .padding(horizontal = 16.dp),
+            .clip(shape)
+            .background(containerColor)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        SheetHeader(
-            title = stringResource(R.string.search_picker_select_provider),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
+        Icon(Icons.Rounded.Public, null, tint = contentColor)
+        Text(
+            text = stringResource(R.string.use_web_search),
+            style = MaterialTheme.typography.titleMedium,
+            color = contentColor,
+            modifier = Modifier.weight(1f)
         )
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .selectableGroup(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        IconButton(
+            onClick = {
+                onDismiss()
+                navBackStack.navigate(Screen.SettingSearch)
+            }
         ) {
-            itemsIndexed(services) { index, service ->
-                val selected = settings.searchServiceSelected == index
-                SegmentedListItem(
-                    selected = selected,
-                    onClick = { onUpdateSearchService(index) },
-                    shapes = ListItemDefaults.segmentedShapes(index = index, count = services.size),
-                    leadingContent = {
-                        AutoAIIcon(
-                            name = service.displayName,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    },
-                    supportingContent = {
-                        SearchAbilityTagLine(options = service)
-                    },
-                    trailingContent = {
-                        RadioButton(selected = selected, onClick = null)
-                    },
+            Icon(Icons.Rounded.Settings, null, tint = contentColor)
+        }
+        HapticSwitch(
+            checked = enableSearch,
+            onCheckedChange = onToggleSearch
+        )
+    }
+}
+
+@Composable
+private fun SearchProviderItem(
+    service: SearchServiceOptions,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    shape: RoundedCornerShape,
+    isAmoled: Boolean,
+    isDarkMode: Boolean,
+    catalogSnapshot: ModelCatalogSnapshot?,
+    index: Int = 0,
+    totalCount: Int = 1
+) {
+    val haptics = com.grexlabs.ai.ui.hooks.rememberPremiumHaptics()
+    
+    // Animated corner radius - selected items animate to fully round
+    val topCorner by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (isSelected) 50.dp else when {
+            totalCount == 1 -> 24.dp
+            index == 0 -> 24.dp
+            else -> 10.dp
+        },
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 200f),
+        label = "topCorner"
+    )
+    val bottomCorner by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (isSelected) 50.dp else when {
+            totalCount == 1 -> 24.dp
+            index == totalCount - 1 -> 24.dp
+            else -> 10.dp
+        },
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 200f),
+        label = "bottomCorner"
+    )
+    
+    val animatedShape = RoundedCornerShape(
+        topStart = topCorner, topEnd = topCorner,
+        bottomStart = bottomCorner, bottomEnd = bottomCorner
+    )
+    
+    // Animated colors for smooth selection transition
+    val targetContainerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val targetContentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "containerColor"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = targetContentColor,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "contentColor"
+    )
+    
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(animatedShape)
+            .background(containerColor)
+            .clickable {
+                haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val searchProviderName = SearchServiceOptions.TYPES[service::class] ?: "Search"
+        SearchProviderIcon(
+            name = searchProviderName,
+            service = service,
+            catalogSnapshot = catalogSnapshot,
+            modifier = Modifier.size(24.dp)
+        )
+        Text(
+            text = SearchServiceOptions.TYPES[service::class] ?: "Unknown",
+            style = MaterialTheme.typography.titleMedium,
+            color = contentColor,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun BuiltInSearchSetting(
+    preferBuiltInSearch: Boolean,
+    onTogglePreferBuiltInSearch: (Boolean) -> Unit
+) {
+    val amoledMode by rememberAmoledDarkMode()
+    val isDarkMode = LocalDarkMode.current
+    val isAmoled = amoledMode && isDarkMode
+    
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val contentColor = if (isAmoled) Color.White else MaterialTheme.colorScheme.onSurface
+
+    CompositionLocalProvider(LocalAbsoluteTonalElevation provides 0.dp) {
+        val cardElevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        val cardColors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        )
+        Card(
+            shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+            elevation = cardElevation,
+            colors = cardColors
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, null)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(service.displayName)
+                    Text(
+                        text = stringResource(R.string.built_in_search_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.built_in_search_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalContentColor.current.copy(alpha = 0.8f)
+                    )
                 }
+
+                HapticSwitch(
+                    checked = preferBuiltInSearch,
+                    onCheckedChange = { checked ->
+                        onTogglePreferBuiltInSearch(checked)
+                    }
+                )
             }
         }
     }

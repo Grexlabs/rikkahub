@@ -1,101 +1,157 @@
 package com.grexlabs.ai.ui.pages.chat
+import me.rerere.ai.ui.*
+
+
+
+
 
 import android.app.Application
 import android.content.Context
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
+import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.analytics.FirebaseAnalytics
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.insertSeparators
+import androidx.paging.map
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.rerere.ai.provider.Model
+import me.rerere.ai.context.ContextUsageBreakdown
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
-import me.rerere.ai.ui.isEmptyInputMessage
-import com.grexlabs.ai.BuildConfig
+
 import com.grexlabs.ai.R
+import com.grexlabs.ai.data.ai.models.ModelMetadataResolver
+import com.grexlabs.ai.data.datastore.ConversationContext
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.SettingsStore
-import com.grexlabs.ai.data.files.FilesManager
+import com.grexlabs.ai.data.datastore.resolveConversationContext
 import com.grexlabs.ai.data.model.Assistant
+import com.grexlabs.ai.data.model.AssistantAffectScope
+import com.grexlabs.ai.Screen.AssistantMemory
 import com.grexlabs.ai.data.model.Avatar
 import com.grexlabs.ai.data.model.Conversation
-import com.grexlabs.ai.data.model.MessageNode
-import com.grexlabs.ai.data.model.NodeFavoriteTarget
-import com.grexlabs.ai.data.model.getAssistantOf
-import com.grexlabs.ai.data.model.getChatModelOf
-import com.grexlabs.ai.data.repository.FavoriteRepository
-import com.grexlabs.ai.service.BackgroundShellManager
-import com.grexlabs.ai.service.BackgroundShellTask
-import com.grexlabs.ai.service.ChatError
+import com.grexlabs.ai.data.model.replaceRegexes
+import com.grexlabs.ai.data.repository.AppStorageRepository
+import com.grexlabs.ai.data.repository.ChatAttachmentRepository
+import com.grexlabs.ai.data.repository.ConversationRepository
+import com.grexlabs.ai.data.repository.MemoryRepository
+import com.grexlabs.ai.service.ChatPersistenceMode
 import com.grexlabs.ai.service.ChatService
-import com.grexlabs.ai.service.SessionActivity
+import com.grexlabs.ai.service.ContextManagementActivity
 import com.grexlabs.ai.ui.hooks.writeStringPreference
-import com.grexlabs.ai.ui.hooks.ChatInputState
 import com.grexlabs.ai.utils.UiState
 import com.grexlabs.ai.utils.UpdateChecker
-import com.grexlabs.ai.web.ApiException
-import java.util.Locale
+import com.grexlabs.ai.utils.UpdateInfo
+import com.grexlabs.ai.utils.toLocalString
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.uuid.Uuid
 
 private const val TAG = "ChatVM"
+
+internal data class ChatListScrollPosition(
+    val firstVisibleItemIndex: Int = 0,
+    val firstVisibleItemScrollOffset: Int = 0,
+)
 
 class ChatVM(
     id: String,
     private val context: Application,
     private val settingsStore: SettingsStore,
+    private val conversationRepo: ConversationRepository,
+    private val chatAttachmentRepository: ChatAttachmentRepository,
+    private val memoryRepository: MemoryRepository,
     private val chatService: ChatService,
     val updateChecker: UpdateChecker,
-    private val analytics: FirebaseAnalytics,
-    private val filesManager: FilesManager,
-    private val favoriteRepository: FavoriteRepository,
-    private val backgroundShellManager: BackgroundShellManager,
+    private val appScope: com.grexlabs.ai.AppScope,
+    private val appStorageRepository: AppStorageRepository,
+    private val modelMetadataResolver: ModelMetadataResolver,
 ) : ViewModel() {
     private val _conversationId: Uuid = Uuid.parse(id)
     val conversation: StateFlow<Conversation> = chatService.getConversationFlow(_conversationId)
-    var chatListInitialized by mutableStateOf(false) // 聊天列表是否已经滚动到底部
+    val assistantMemories: StateFlow<List<AssistantMemory>> = conversation
+        .map { current -> current.assistantId.toString() }
+        .distinctUntilChanged()
+        .flatMapLatest(memoryRepository::getCombinedMemoriesFlow)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val contextUsage: StateFlow<ContextUsageBreakdown?> = chatService.contextUsage
+        .map { usageByConversation -> usageByConversation[_conversationId] }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    // 聊天输入状态 - 保存在 ViewModel 中避免 TransactionTooLargeException
-    val inputState = ChatInputState()
+    /** True while the stream is being resumed automatically after a network cutoff. */
+    val isResuming: StateFlow<Boolean> = chatService.resumingConversationIds
+        .map { ids -> ids.contains(_conversationId) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val contextManagementActivity: StateFlow<ContextManagementActivity?> =
+        chatService.contextManagementActivity
+            .map { activityByConversation -> activityByConversation[_conversationId] }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _conversationInitialized = MutableStateFlow(false)
+    val conversationInitialized: StateFlow<Boolean> = _conversationInitialized
+    internal var chatListScrollPosition: ChatListScrollPosition? = null
+        private set
 
-    val voiceSession = VoiceSessionController(viewModelScope, context::getString) {
-        chatService.enqueueVoiceMessage(_conversationId, it)
+    fun updateChatListScrollPosition(
+        firstVisibleItemIndex: Int,
+        firstVisibleItemScrollOffset: Int,
+    ) {
+        chatListScrollPosition = ChatListScrollPosition(
+            firstVisibleItemIndex = firstVisibleItemIndex,
+            firstVisibleItemScrollOffset = firstVisibleItemScrollOffset,
+        )
     }
+    var chatListInitialized by mutableStateOf(false) // 聊天列表是否已经滚动到底部
 
     // 异步任务 (从ChatService获取，响应式)
     val conversationJob: StateFlow<Job?> =
         chatService
             .getGenerationJobStateFlow(_conversationId)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+            .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    val sessionActivity: StateFlow<SessionActivity?> =
+    val conversationPersistenceMode: StateFlow<ChatPersistenceMode> =
         chatService
-            .getActivityFlow(_conversationId)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    val processingStatus: StateFlow<String?> =
-        chatService
-            .getProcessingStatusFlow(_conversationId)
+            .getConversationPersistenceModeFlow(_conversationId)
+            .stateIn(viewModelScope, SharingStarted.Lazily, ChatPersistenceMode.NORMAL)
 
     val conversationJobs = chatService
         .getConversationJobs()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
+
+    // Track recently restored conversations for fade-in animation
+    val recentlyRestoredIds: StateFlow<Set<Uuid>> = chatService.recentlyRestoredIds
+
+    // Track recently restored message nodes for fade-in animation
+    private val _recentlyRestoredNodeIds = MutableStateFlow<Set<Uuid>>(emptySet())
+    val recentlyRestoredNodeIds: StateFlow<Set<Uuid>> = _recentlyRestoredNodeIds
+
+    fun markNodesAsRestored(nodeIds: Set<Uuid>) {
+        _recentlyRestoredNodeIds.value = _recentlyRestoredNodeIds.value + nodeIds
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1000)
+            _recentlyRestoredNodeIds.value = _recentlyRestoredNodeIds.value - nodeIds
+        }
+    }
 
     init {
         // 添加对话引用
@@ -103,7 +159,11 @@ class ChatVM(
 
         // 初始化对话
         viewModelScope.launch {
-            chatService.initializeConversation(_conversationId)
+            try {
+                chatService.initializeConversation(_conversationId)
+            } finally {
+                _conversationInitialized.value = true
+            }
         }
 
         // 记住对话ID, 方便下次启动恢复
@@ -111,7 +171,6 @@ class ChatVM(
     }
 
     override fun onCleared() {
-        voiceSession.stop()
         super.onCleared()
         // 移除对话引用
         chatService.removeConversationReference(_conversationId)
@@ -119,287 +178,515 @@ class ChatVM(
 
     // 用户设置
     val settings: StateFlow<Settings> =
-        settingsStore.settingsFlow.stateIn(viewModelScope, SharingStarted.Eagerly, Settings.dummy())
+        settingsStore.settingsFlow.stateIn(viewModelScope, SharingStarted.Lazily, Settings.dummy())
 
-    // 流式输出时会话每个 chunk 都在变，助手和模型只取决于下面这几个字段
-    private val configuredConversation = conversation.distinctUntilChanged { old, new ->
-        old.assistantId == new.assistantId && old.config == new.config &&
-            old.modeInjectionIds == new.modeInjectionIds && old.lorebookIds == new.lorebookIds
+    val conversationContext: StateFlow<ConversationContext> =
+        combine(settings, conversation) { currentSettings, currentConversation ->
+            currentSettings.resolveConversationContext(currentConversation)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.Lazily,
+            Settings.dummy().resolveConversationContext(conversation.value)
+        )
+
+    val conversationAssistant: StateFlow<Assistant> =
+        conversationContext
+            .map { it.assistant }
+            .stateIn(viewModelScope, SharingStarted.Lazily, conversationContext.value.assistant)
+
+    // 网络搜索 - 从当前会话助手的searchMode派生
+    val enableWebSearch = conversationContext.map { context ->
+        when (context.searchMode) {
+            is com.grexlabs.ai.data.model.AssistantSearchMode.Off -> false
+            is com.grexlabs.ai.data.model.AssistantSearchMode.BuiltIn -> true
+            is com.grexlabs.ai.data.model.AssistantSearchMode.Provider -> true
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, false)
+
+    // 获取当前会话助手的searchMode
+    val currentSearchMode = conversationContext.map { it.searchMode }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Lazily,
+            com.grexlabs.ai.data.model.AssistantSearchMode.Off
+        )
+
+    // 更新当前会话助手的searchMode
+    fun updateAssistantSearchMode(searchMode: com.grexlabs.ai.data.model.AssistantSearchMode) {
+        viewModelScope.launch {
+            settingsStore.update { settings ->
+                settings.copy(
+                    assistants = settings.assistants.map {
+                        if (it.id == conversation.value.assistantId) {
+                            it.copy(searchMode = searchMode)
+                        } else {
+                            it
+                        }
+                    }
+                )
+            }
+        }
     }
 
-    // 会话视角下的助手：会话开始后，模型、思考级别、搜索等以会话上固定的配置为准
-    val assistant: StateFlow<Assistant> = combine(settings, configuredConversation) { settings, conversation ->
-        settings.getAssistantOf(conversation)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, settings.value.getAssistantOf(conversation.value))
+    // 搜索关键词
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery
+
+    // 聊天列表 (使用 Paging 分页加载)
+    val conversations: Flow<PagingData<ConversationListItem>> =
+        combine(
+            conversation.map { it.assistantId }.distinctUntilChanged(),
+            _searchQuery
+        ) { assistantId, query -> assistantId to query }
+            .flatMapLatest { (assistantId, query) ->
+                // 根据搜索关键词决定使用哪个数据源
+                if (query.isBlank()) {
+                    conversationRepo.getConversationsOfAssistantPaging(assistantId)
+                } else {
+                    conversationRepo.searchConversationsOfAssistantPaging(assistantId, query)
+                }
+            }
+            .map { pagingData ->
+
+                pagingData
+                    .map { ConversationListItem.Item(it) }
+                    .insertSeparators { before, after ->
+                        when {
+                            // 列表开头：检查第一项是否置顶
+                            before == null && after is ConversationListItem.Item -> {
+                                if (after.conversation.isPinned) {
+                                    ConversationListItem.PinnedHeader
+                                } else {
+                                    val afterDate = after.conversation.updateAt
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate()
+                                    ConversationListItem.DateHeader(
+                                        date = afterDate,
+                                        label = getDateLabel(afterDate)
+                                    )
+                                }
+                            }
+
+                            // 中间项：检查置顶状态变化和日期变化
+                            before is ConversationListItem.Item && after is ConversationListItem.Item -> {
+                                // 从置顶切换到非置顶，显示日期头部
+                                if (before.conversation.isPinned && !after.conversation.isPinned) {
+                                    val afterDate = after.conversation.updateAt
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate()
+                                    ConversationListItem.DateHeader(
+                                        date = afterDate,
+                                        label = getDateLabel(afterDate)
+                                    )
+                                }
+                                // 对于非置顶项，检查日期变化
+                                else if (!after.conversation.isPinned) {
+                                    val beforeDate = before.conversation.updateAt
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate()
+                                    val afterDate = after.conversation.updateAt
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate()
+
+                                    if (beforeDate != afterDate) {
+                                        ConversationListItem.DateHeader(
+                                            date = afterDate,
+                                            label = getDateLabel(afterDate)
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                            }
+
+                            else -> null
+                        }
+                    }
+            }
+            .catch { e ->
+                e.printStackTrace()
+                emit(PagingData.empty())
+            }
+            .cachedIn(viewModelScope)
+
+    // 更新搜索关键词
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
 
     // 当前模型
-    val currentChatModel: StateFlow<Model?> = combine(settings, configuredConversation) { settings, conversation ->
-        settings.getChatModelOf(conversation)
-    }.stateIn(viewModelScope, SharingStarted.Lazily, settings.value.getChatModelOf(conversation.value))
+    val currentChatModel = conversationContext.map { it.chatModel }
+        .stateIn(viewModelScope, SharingStarted.Lazily, conversationContext.value.chatModel)
 
-    // 错误状态
-    val errors: StateFlow<List<ChatError>> = chatService.errors
+    // 错误流 (从ChatService获取)
+    val errorFlow: SharedFlow<Throwable> = chatService.errorFlow
 
-    fun dismissError(id: Uuid) = chatService.dismissError(id)
-
-    fun clearAllErrors() = chatService.clearAllErrors()
-
-    val messageQueue = chatService.getInboxFlow(_conversationId)
-
-    fun removeQueuedMessage(id: Uuid) = chatService.removeInboxItem(_conversationId, id)
-
-    fun beginEditQueuedMessage(id: Uuid) = chatService.beginEditQueuedMessage(_conversationId, id)
-
-    fun finishEditQueuedMessage(id: Uuid, parts: List<UIMessagePart>?) =
-        chatService.finishEditQueuedMessage(_conversationId, id, parts)
-
-    fun resumeMessageQueue() = chatService.resumeInbox(_conversationId)
-
-    // 这个会话启动的后台命令，按启动时间排序
-    val backgroundTasks: StateFlow<List<BackgroundShellTask>> = backgroundShellManager.tasks
-        .map { tasks -> tasks.values.filter { it.conversationId == _conversationId }.sortedBy { it.startedAt } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    suspend fun stopBackgroundTask(id: String) = backgroundShellManager.stop(id)
-
-    // 生成完成
+    // 生成完成 (从ChatService获取)
     val generationDoneFlow: SharedFlow<Uuid> = chatService.generationDoneFlow
 
-    // MCP管理器
+    fun stopGeneration() {
+        chatService.stopGeneration(_conversationId)
+    }
+
+    // MCP管理器 (从ChatService获取)
     val mcpManager = chatService.mcpManager
 
     // 更新设置
-    fun updateSettings(fn: (Settings) -> Settings): Job {
-        return viewModelScope.launch {
-            var oldSettings: Settings? = null
-            var newSettings: Settings? = null
-            settingsStore.update { old ->
-                fn(old).also { new ->
-                    oldSettings = old
-                    newSettings = new
-                }
-            }
+    fun updateSettings(newSettings: Settings) {
+        viewModelScope.launch {
+            val oldSettings = settings.value
             // 检查用户头像是否有变化，如果有则删除旧头像
-            checkUserAvatarDelete(oldSettings ?: return@launch, newSettings ?: return@launch)
+            checkUserAvatarDelete(oldSettings, newSettings)
+            settingsStore.update { newSettings }
+            appStorageRepository.deleteFilesIfUnreferenced(
+                collectRemovedUserAvatarRefs(oldSettings, newSettings)
+            )
         }
     }
 
     // 检查用户头像删除
-    private fun checkUserAvatarDelete(oldSettings: Settings, newSettings: Settings) {
-        val oldAvatar = oldSettings.displaySetting.userAvatar
-        val newAvatar = newSettings.displaySetting.userAvatar
-
-        if (oldAvatar is Avatar.Image && oldAvatar != newAvatar) {
-            filesManager.deleteChatFiles(listOf(oldAvatar.url.toUri()))
-        }
+    private suspend fun checkUserAvatarDelete(oldSettings: Settings, newSettings: Settings) {
+        // Cleanup now happens after the settings update through orphan-aware storage checks.
     }
 
-    // 聊天页对助手的修改：新会话直接改助手，会话开始后只改当前会话
-    fun updateAssistant(assistant: Assistant) {
+    fun updateConversationAssistant(updatedAssistant: Assistant) {
         viewModelScope.launch {
-            chatService.updateChatAssistant(_conversationId) { assistant }
+            settingsStore.update { settings ->
+                settings.copy(
+                    assistants = settings.assistants.map {
+                        if (it.id == updatedAssistant.id) {
+                            updatedAssistant
+                        } else {
+                            it
+                        }
+                    })
+            }
         }
-    }
-
-    // 新会话开始前归入抽屉里选中的文件夹
-    suspend fun updateDraftFolder(folderId: Uuid?) {
-        chatService.updateDraftConversationFolder(_conversationId, folderId)
     }
 
     // 设置聊天模型
     fun setChatModel(model: Model) {
-        viewModelScope.launch {
-            chatService.updateChatAssistant(_conversationId) { it.copy(chatModelId = model.id) }
-        }
-    }
-
-    // 切换搜索方式
-    fun updateSearch(enableWebSearch: Boolean, builtInSearch: Boolean) {
-        viewModelScope.launch {
-            chatService.updateChatSearch(_conversationId, enableWebSearch, builtInSearch)
-        }
-    }
-
-    // Update checker
-    val updateState = settingsStore.settingsFlow
-        .map { settings ->
-            !BuildConfig.IS_PLAY_STORE &&
-                !settings.init &&
-                settings.displaySetting.updateCheckDisabledUntilEpochMillis <= System.currentTimeMillis()
-        }
-        .distinctUntilChanged()
-        .flatMapLatest { enabled ->
-            if (enabled) updateChecker.updateState else flowOf(UiState.Loading)
-        }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-            UiState.Loading,
+        val assistant = conversationAssistant.value
+        updateConversationAssistant(
+            assistant.copy(chatModelId = model.id)
         )
+    }
+
+    // 更新模型上下文限制
+    fun updateModelContextLimit(modelId: kotlin.uuid.Uuid, customLimitTokens: Int?) {
+        viewModelScope.launch {
+            settingsStore.update { current ->
+                val updatedProviders = current.providers.map { provider ->
+                    if (provider.models.any { it.id == modelId }) {
+                        val targetModel = provider.models.first { it.id == modelId }
+                        val resolvedCatalogModel = modelMetadataResolver.applyToModel(targetModel)
+                        val rawBase = targetModel.contextWindowTokens?.takeIf { it > 0 }
+                            ?: targetModel.maxInputTokens?.takeIf { it > 0 }
+                            ?: resolvedCatalogModel.contextWindowTokens?.takeIf { it > 0 }
+                            ?: resolvedCatalogModel.maxInputTokens?.takeIf { it > 0 }
+                            ?: 32_000
+
+                        val isCustom = customLimitTokens != null && customLimitTokens < rawBase
+                        val effectiveCustomLimit = if (isCustom) customLimitTokens else null
+
+                        val catalogCapacity = resolvedCatalogModel.contextWindowTokens?.takeIf { it > 0 }
+                        val restoredBaseCapacity = if (catalogCapacity != null && catalogCapacity > rawBase) {
+                            catalogCapacity
+                        } else {
+                            rawBase
+                        }
+
+                        val updatedModel = targetModel.copy(
+                            contextWindowTokens = restoredBaseCapacity,
+                            customContextLimitTokens = effectiveCustomLimit,
+                            contextLimitSource = if (effectiveCustomLimit != null) {
+                                me.rerere.ai.provider.ContextLimitSource.MANUAL
+                            } else {
+                                if (targetModel.contextLimitSource == me.rerere.ai.provider.ContextLimitSource.MANUAL) null else targetModel.contextLimitSource
+                            },
+                        )
+                        provider.editModel(updatedModel)
+                    } else {
+                        provider
+                    }
+                }
+                current.copy(providers = updatedProviders)
+            }
+        }
+    }
+
+    fun setSelectedAssistant(assistantId: Uuid) {
+        viewModelScope.launch {
+            settingsStore.selectAssistant(assistantId)
+        }
+    }
+
+    suspend fun createConversationForAssistant(assistantId: Uuid): Conversation {
+        settingsStore.selectAssistant(assistantId)
+        return chatService.createConversation(assistantId)
+    }
+
+    // --- Update checker ---
+    val isForcedCheck: StateFlow<Boolean> = updateChecker.isForcedCheck
+
+    val updateState: StateFlow<UiState<UpdateInfo>> = updateChecker.checkTrigger
+        .flatMapLatest { updateChecker.checkUpdate() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Loading)
+
+    val updateCheckerInstance = updateChecker
 
     /**
      * 处理消息发送
      *
      * @param content 消息内容
      * @param answer 是否触发消息生成，如果为false，则仅添加消息到消息列表中
+     * @param isTemporaryChat 是否为临时对话（不保存历史、不使用记忆）
      */
-    fun handleMessageSend(content: List<UIMessagePart>,answer: Boolean = true) {
+    fun handleMessageSend(
+        content: List<UIMessagePart>,
+        answer: Boolean = true,
+        persistenceMode: ChatPersistenceMode = ChatPersistenceMode.NORMAL,
+    ) {
         if (content.isEmptyInputMessage()) return
-        analytics.logEvent("ai_send_message", null)
 
-        chatService.sendMessage(_conversationId, content, answer)
-    }
+        val assistant = conversationAssistant.value
+        val processedContent = if (assistant != null) {
+            content.map { part ->
+                when (part) {
+                    is UIMessagePart.Text -> {
+                        part.copy(
+                            text = part.text.replaceRegexes(
+                                assistant = assistant,
+                                scope = AssistantAffectScope.USER,
+                                visual = false
+                            )
+                        )
+                    }
 
-    fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {
-        if (parts.isEmptyInputMessage()) return
-        analytics.logEvent("ai_edit_message", null)
-
-        viewModelScope.launch {
-            chatService.editMessage(_conversationId, messageId, parts)
+                    else -> part
+                }
+            }
+        } else {
+            content
         }
+
+        chatService.sendMessage(_conversationId, processedContent, answer, persistenceMode)
     }
 
-    fun handleCompressContext(additionalPrompt: String, keepRecentMessages: Int) {
-        viewModelScope.launch {
-            chatService.compressConversation(_conversationId, additionalPrompt, keepRecentMessages).onFailure {
-                chatService.addError(
-                    it,
-                    _conversationId,
-                    title = context.getString(R.string.error_title_compress_conversation)
-                )
+    /**
+     * Saves a temporary chat into the regular chat history.
+     */
+    fun saveChatToHistory(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = chatService.persistTemporaryConversation(_conversationId)
+            withContext(Dispatchers.Main) {
+                onResult(saved)
             }
         }
     }
 
-    suspend fun forkMessage(message: UIMessage): Conversation {
-        return chatService.forkConversationAtMessage(_conversationId, message.id)
-    }
-
-    fun deleteMessage(message: UIMessage) {
-        viewModelScope.launch {
-            chatService.deleteMessage(_conversationId, message)
+    fun applyRoutePersistenceMode(mode: ChatPersistenceMode?) {
+        if (mode == null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existsInDb = conversationRepo.getConversationById(_conversationId) != null
+            if (!existsInDb) {
+                chatService.ensureConversationPersistenceMode(_conversationId, mode)
+            } else {
+                chatService.ensureConversationPersistenceMode(_conversationId, ChatPersistenceMode.NORMAL)
+            }
         }
     }
 
-    fun showDeleteBlockedWhileGeneratingError() {
-        chatService.addError(
-            error = IllegalStateException("请先停止生成再删除消息"),
-            conversationId = _conversationId,
-            title = context.getString(R.string.error_title_operation)
-        )
-    }
+    fun handleMessageEdit(parts: List<UIMessagePart>, messageId: Uuid) {
+        if (parts.isEmptyInputMessage()) return
 
-    fun regenerateAtMessage(message: UIMessage) {
-        analytics.logEvent("ai_regenerate_at_message", null)
-        chatService.regenerateAtMessage(_conversationId, message.id)
+        val assistant = conversationAssistant.value
+        val processedParts = if (assistant != null) {
+            parts.map { part ->
+                when (part) {
+                    is UIMessagePart.Text -> {
+                        part.copy(
+                            text = part.text.replaceRegexes(
+                                assistant = assistant,
+                                scope = AssistantAffectScope.USER,
+                                visual = false
+                            )
+                        )
+                    }
+
+                    else -> part
+                }
+            }
+        } else {
+            parts
+        }
+
+        viewModelScope.launch {
+            chatService.editMessage(_conversationId, messageId, processedParts)
+        }
     }
 
     fun handleToolApproval(
         toolCallId: String,
         approved: Boolean,
-        reason: String = ""
+        reason: String = "",
+        answer: String? = null,
     ) {
-        analytics.logEvent("ai_tool_approval", null)
-        chatService.handleToolApproval(_conversationId, toolCallId, approved, reason)
-    }
-
-    fun handleToolAnswer(
-        toolCallId: String,
-        answer: String,
-    ) {
-        analytics.logEvent("ai_tool_answer", null)
-        chatService.handleToolApproval(_conversationId, toolCallId, approved = true, answer = answer)
-    }
-
-    fun stopGeneration() {
         viewModelScope.launch {
-            chatService.stopGeneration(_conversationId)
+            chatService.handleToolApproval(
+                conversationId = _conversationId,
+                toolCallId = toolCallId,
+                approved = approved,
+                reason = reason,
+                answer = answer,
+            )
+        }
+    }
+
+    fun handleMessageTruncate() {
+        viewModelScope.launch {
+            val lastTruncateIndex = conversation.value.messageNodes.lastIndex + 1
+            // 如果截断在最后一个索引，则取消截断，否则更新 truncateIndex 到最后一个截断位置
+            val newConversation = conversation.value.copy(
+                truncateIndex = if (conversation.value.truncateIndex == lastTruncateIndex) -1 else lastTruncateIndex,
+                title = "",
+            )
+            chatService.saveConversation(conversationId = _conversationId, conversation = newConversation)
+        }
+    }
+
+    suspend fun forkMessage(message: UIMessage): Conversation? {
+        return chatService.forkConversationAtMessage(_conversationId, message.id)
+    }
+
+    suspend fun deleteMessage(message: UIMessage): Set<Uuid> {
+        val previousNodeIds = conversation.value.messageNodes.map { it.id }.toSet()
+        chatService.deleteMessage(_conversationId, message.id)
+        val updatedNodeIds = conversation.value.messageNodes.map { it.id }.toSet()
+        return previousNodeIds - updatedNodeIds
+    }
+
+    fun selectMessageNode(nodeId: Uuid, selectIndex: Int) {
+        viewModelScope.launch {
+            chatService.selectMessageNode(_conversationId, nodeId, selectIndex)
+        }
+    }
+
+    fun regenerateAtMessage(
+        message: UIMessage,
+        regenerateAssistantMsg: Boolean = true,
+    ) {
+        chatService.regenerateAtMessage(_conversationId, message, regenerateAssistantMsg)
+    }
+
+    fun saveConversationAsync() {
+        viewModelScope.launch {
+            chatService.saveConversation(_conversationId, conversation.value)
         }
     }
 
     fun updateTitle(title: String) {
         viewModelScope.launch {
-            chatService.updateTitle(_conversationId, title)
+            val updatedConversation = conversation.value.copy(title = title)
+            chatService.saveConversation(
+                conversationId = _conversationId,
+                conversation = updatedConversation,
+                preserveConsolidation = true,
+            )
         }
     }
 
-    fun deleteConversation(conversation: Conversation): Job =
-        viewModelScope.launch {
-            chatService.deleteConversation(conversation.id)
-        }
+    fun deleteConversation(conversation: Conversation) {
+        chatService.deleteConversation(conversation)
+    }
+
+    fun undoDeleteConversation(conversationId: Uuid): Boolean {
+        return chatService.undoDeleteConversation(conversationId)
+    }
 
     fun updatePinnedStatus(conversation: Conversation) {
-        viewModelScope.launch {
-            chatService.toggleConversationPinned(conversation.id)
+        viewModelScope.launch(Dispatchers.IO) {
+            conversationRepo.togglePinStatus(conversation.id)
         }
     }
 
-    fun moveConversationToAssistant(conversation: Conversation, targetAssistantId: Uuid) {
-        viewModelScope.launch {
-            chatService.moveConversationToAssistant(conversation.id, targetAssistantId)
-            if (conversation.id == _conversationId) {
-                settingsStore.selectAssistant(targetAssistantId)
-            }
+    fun updateConversationTitle(conversation: Conversation, title: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            conversationRepo.updateTitle(
+                conversationId = conversation.id,
+                title = title,
+                updateAt = conversation.updateAt,
+            )
         }
-    }
-
-    fun translateMessage(message: UIMessage, targetLanguage: Locale) {
-        chatService.translateMessage(_conversationId, message, targetLanguage)
     }
 
     fun generateTitle(conversation: Conversation, force: Boolean = false) {
         viewModelScope.launch {
-            chatService.generateTitle(conversation.id, force)
+            val conversationFull = withContext(Dispatchers.IO) {
+                conversationRepo.getConversationById(conversation.id)
+            } ?: return@launch
+            chatService.generateTitle(conversation.id, conversationFull, force)
         }
     }
 
-    fun clearTranslationField(messageId: Uuid) {
+    fun updateConversation(newConversation: Conversation) {
         viewModelScope.launch {
-            chatService.clearTranslationField(_conversationId, messageId)
+            chatService.saveConversation(_conversationId, newConversation)
         }
     }
 
-    fun selectMessageNode(nodeId: Uuid, selectIndex: Int) {
-        viewModelScope.launch {
-            try {
-                chatService.selectMessageNode(_conversationId, nodeId, selectIndex)
-            } catch (e: ApiException) {
-                // 界面上的分支已经过时（比如刚被清理掉），切换不了就算了
-                Log.w(TAG, "selectMessageNode: ${e.message}")
-            }
+    /** Appends an assistant message built from parts directly into the current conversation. */
+    fun appendAssistantPartsToConversation(parts: List<me.rerere.ai.ui.UIMessagePart>) {
+        if (parts.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = chatService.getConversationFlow(_conversationId).value
+            val node = me.rerere.ai.ui.MessageNode.of(
+                message = me.rerere.ai.ui.UIMessage(
+                    role = me.rerere.ai.core.MessageRole.ASSISTANT,
+                    parts = parts,
+                ),
+                forceTurnBreakBefore = true,
+            )
+            chatService.saveConversation(
+                conversationId = current.id,
+                conversation = current.copy(
+                    messageNodes = current.messageNodes + node,
+                    updateAt = java.time.Instant.now(),
+                ),
+            )
         }
     }
 
-    fun updateConversationSystemPrompt(systemPrompt: String?) {
-        viewModelScope.launch {
-            chatService.updateConversationSystemPrompt(_conversationId, systemPrompt)
+    fun deleteFile(uri: Uri) {
+        appScope.launch(Dispatchers.IO) {
+            chatAttachmentRepository.discardImportedUri(uri)
         }
     }
 
-    fun updateWorkspaceCwd(workspaceCwd: String?) {
-        viewModelScope.launch {
-            chatService.updateWorkspaceCwd(_conversationId, workspaceCwd)
-        }
+    // Context Refresh - summarize conversation and update context
+    suspend fun refreshContext(): ChatService.ContextRefreshResult {
+        return chatService.summarizeAndRefresh(_conversationId)
     }
 
-    fun toggleMessageFavorite(node: MessageNode) {
-        viewModelScope.launch {
-            val currentlyFavorited = favoriteRepository.isNodeFavorited(_conversationId, node.id)
-            if (currentlyFavorited) {
-                favoriteRepository.removeNodeFavorite(_conversationId, node.id)
-            } else {
-                favoriteRepository.addNodeFavorite(
-                    NodeFavoriteTarget(
-                        conversationId = _conversationId,
-                        conversationTitle = conversation.value.title,
-                        nodeId = node.id,
-                        node = node
-                    )
-                )
-            }
+    private fun getDateLabel(date: LocalDate): String {
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
 
-            chatService.setNodeFavorite(_conversationId, node.id, favorite = !currentlyFavorited)
+        return when (date) {
+            today -> context.getString(R.string.chat_page_today)
+            yesterday -> context.getString(R.string.chat_page_yesterday)
+            else -> date.toLocalString(date.year != today.year)
         }
     }
+}
 
+private fun collectRemovedUserAvatarRefs(
+    oldSettings: Settings,
+    newSettings: Settings,
+): List<String> {
+    val oldAvatar = oldSettings.displaySetting.userAvatar as? Avatar.Image ?: return emptyList()
+    val newAvatar = newSettings.displaySetting.userAvatar as? Avatar.Image
+    return if (oldAvatar.url != newAvatar?.url) listOf(oldAvatar.url) else emptyList()
 }

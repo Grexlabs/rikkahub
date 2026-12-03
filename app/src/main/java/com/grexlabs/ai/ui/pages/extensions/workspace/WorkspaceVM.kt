@@ -6,18 +6,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.grexlabs.ai.data.db.entity.WorkspaceEntity
 import com.grexlabs.ai.data.repository.WorkspaceRepository
-import com.grexlabs.ai.service.BackgroundShellManager
 import me.rerere.workspace.RootfsInstallProgress
 
 class WorkspaceVM(
     private val repository: WorkspaceRepository,
-    private val terminalSessionManager: WorkspaceTerminalSessionManager,
-    private val backgroundShellManager: BackgroundShellManager,
 ) : ViewModel() {
     val workspaces = repository.listFlow()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -36,8 +33,6 @@ class WorkspaceVM(
 
     fun delete(workspace: WorkspaceEntity) {
         viewModelScope.launch {
-            terminalSessionManager.closeWorkspace(workspace.root)
-            backgroundShellManager.killWorkspace(workspace.id)
             repository.delete(workspace.id)
         }
     }

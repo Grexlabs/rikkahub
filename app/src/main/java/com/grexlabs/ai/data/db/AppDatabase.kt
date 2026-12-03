@@ -6,6 +6,16 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import me.rerere.ai.core.TokenUsage
+import com.grexlabs.ai.data.db.dao.ChatAttachmentDao
+import com.grexlabs.ai.data.db.dao.ChatEpisodeDAO
+import com.grexlabs.ai.data.db.dao.ConversationAttachmentRefDao
+import com.grexlabs.ai.data.db.dao.EmbeddingCacheDAO
+import com.grexlabs.ai.data.db.dao.UsageStatsDAO
+import com.grexlabs.ai.data.db.entity.ChatAttachmentEntity
+import com.grexlabs.ai.data.db.entity.ChatEpisodeEntity
+import com.grexlabs.ai.data.db.entity.ConversationAttachmentRefEntity
+import com.grexlabs.ai.data.db.entity.EmbeddingCacheEntity
+import com.grexlabs.ai.data.db.entity.UsageStatsEntity
 import com.grexlabs.ai.data.db.dao.ConversationDAO
 import com.grexlabs.ai.data.db.dao.FavoriteDAO
 import com.grexlabs.ai.data.db.dao.FolderDAO
@@ -54,8 +64,13 @@ import com.grexlabs.ai.utils.JsonInstant
         MediaCreationRecordEntity::class,
         TranslationHistoryEntity::class,
         UsageRecordEntity::class,
+        ChatEpisodeEntity::class,
+        EmbeddingCacheEntity::class,
+        UsageStatsEntity::class,
+        ChatAttachmentEntity::class,
+        ConversationAttachmentRefEntity::class,
     ],
-    version = 34,
+    version = 35,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -109,6 +124,16 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun translationHistoryDao(): TranslationHistoryDAO
 
     abstract fun usageRecordDao(): UsageRecordDAO
+
+    abstract fun chatEpisodeDao(): ChatEpisodeDAO
+
+    abstract fun embeddingCacheDao(): EmbeddingCacheDAO
+
+    abstract fun usageStatsDao(): UsageStatsDAO
+
+    abstract fun chatAttachmentDao(): ChatAttachmentDao
+
+    abstract fun conversationAttachmentRefDao(): ConversationAttachmentRefDao
 }
 
 object TokenUsageConverter {

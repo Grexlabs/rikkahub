@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessageAnnotation
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.model.Assistant
 
@@ -14,6 +15,32 @@ class TransformerContext(
     val settings: Settings,
     val processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
     val workspaceCwd: String? = null,
+    private val generationAnnotations: MutableList<UIMessageAnnotation>? = null,
+    private val progressAnnotations: MutableList<UIMessageAnnotation>? = null,
+    private val onProgressAnnotationsChanged: (suspend (List<UIMessageAnnotation>) -> Unit)? = null,
+) {
+    suspend fun recordGenerationAnnotation(annotation: UIMessageAnnotation) {
+        generationAnnotations?.add(annotation)
+    }
+
+    suspend fun upsertProgressAnnotation(
+        annotation: UIMessageAnnotation,
+        matches: (UIMessageAnnotation) -> Boolean,
+    ) {
+        val annotations = progressAnnotations ?: return
+        val existingIndex = annotations.indexOfFirst(matches)
+        if (existingIndex >= 0) {
+            annotations[existingIndex] = annotation
+        } else {
+            annotations.add(annotation)
+        }
+        onProgressAnnotationsChanged?.invoke(annotations.toList())
+    }
+}
+
+data class InputTransformResult(
+    val messages: List<UIMessage>,
+    val annotations: List<UIMessageAnnotation>,
 )
 
 interface MessageTransformer {
@@ -78,6 +105,34 @@ suspend fun List<UIMessage>.transforms(
     return transformers.fold(this) { acc, transformer ->
         transformer.transform(ctx, acc)
     }
+}
+
+suspend fun List<UIMessage>.transformInput(
+    transformers: List<MessageTransformer>,
+    context: Context,
+    model: Model,
+    assistant: Assistant,
+    settings: Settings,
+    onProgressAnnotationsChanged: (suspend (List<UIMessageAnnotation>) -> Unit)? = null,
+): InputTransformResult {
+    val collectedAnnotations = mutableListOf<UIMessageAnnotation>()
+    val progressAnnotations = mutableListOf<UIMessageAnnotation>()
+    val ctx = TransformerContext(
+        context = context,
+        model = model,
+        assistant = assistant,
+        settings = settings,
+        generationAnnotations = collectedAnnotations,
+        progressAnnotations = progressAnnotations,
+        onProgressAnnotationsChanged = onProgressAnnotationsChanged,
+    )
+    val messages = transformers.fold(this) { acc, transformer ->
+        transformer.transform(ctx, acc)
+    }
+    return InputTransformResult(
+        messages = messages,
+        annotations = collectedAnnotations.toList(),
+    )
 }
 
 suspend fun List<UIMessage>.visualTransforms(

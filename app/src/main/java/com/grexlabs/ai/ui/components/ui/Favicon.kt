@@ -18,9 +18,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Link01
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Public
+import me.rerere.common.http.urlPartsOrNull
 
 @Composable
 fun Favicon(
@@ -29,7 +29,7 @@ fun Favicon(
     shape: Shape = RoundedCornerShape(25),
 ) {
     val faviconUrl = remember(url) {
-        url.toHttpUrlOrNull()?.host?.let { host ->
+        url.urlPartsOrNull()?.host?.let { host ->
             "https://favicone.com/$host"
         }
     }
@@ -41,8 +41,8 @@ fun Favicon(
             .background(MaterialTheme.colorScheme.surfaceContainer),
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        placeholder = rememberVectorPainter(HugeIcons.Link01),
-        fallback = rememberVectorPainter(HugeIcons.Link01),
+        placeholder = rememberVectorPainter(Icons.Rounded.Public),
+        fallback = rememberVectorPainter(Icons.Rounded.Public),
     )
 }
 
@@ -53,7 +53,7 @@ fun FaviconRow(
     size: Dp = 20.dp
 ) {
     val displayUrls = remember(urls) {
-        urls.distinctBy { it.toHttpUrlOrNull()?.host }
+        urls.distinctBy { it.urlPartsOrNull()?.host }
     }.take(3)
     Layout(
         modifier = modifier,

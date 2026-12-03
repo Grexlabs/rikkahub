@@ -48,9 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import kotlinx.coroutines.launch
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Search01
 import com.grexlabs.ai.R
 import com.grexlabs.ai.utils.Emoji
 import com.grexlabs.ai.utils.EmojiData
@@ -82,7 +82,7 @@ fun EmojiPicker(
                     .height(height.dp)
                     .background(
                         MaterialTheme.colorScheme.surface,
-                        RoundedCornerShape(12.dp)
+                        RoundedCornerShape(10.dp)
                     )
                     .padding(8.dp)
             ) {
@@ -94,8 +94,8 @@ fun EmojiPicker(
                         placeholder = { Text(stringResource(R.string.emoji_picker_search_placeholder)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = HugeIcons.Search01,
-                                contentDescription = "Search"
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = stringResource(R.string.a11y_search)
                             )
                         },
                         modifier = Modifier
@@ -108,7 +108,7 @@ fun EmojiPicker(
                             onSearch = { /* Handle search */ }
                         ),
                         singleLine = true,
-                        shape = RoundedCornerShape(50)
+                        shape = com.grexlabs.ai.ui.theme.AppShapes.SearchField
                     )
                 }
 
@@ -279,7 +279,7 @@ private fun EmojiModifierPicker(
             modifier = Modifier
                 .wrapContentSize()
                 .padding(16.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp,
             tonalElevation = 8.dp

@@ -1,11 +1,17 @@
 package com.grexlabs.ai.ui.pages.setting
 
-import androidx.annotation.StringRes
+import com.grexlabs.ai.ui.theme.LocalDarkMode
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,14 +19,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,11 +34,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -40,140 +48,382 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MultiChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SwipeToDismissBox
+import com.grexlabs.ai.ui.components.ui.HapticSwitch
+import com.grexlabs.ai.ui.components.ui.DebouncedTextField
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.rerere.ui.toast.ToastType
-import kotlin.uuid.Uuid
-import kotlinx.coroutines.CancellationException
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ViewModule
+import androidx.compose.material.icons.rounded.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import me.rerere.ai.core.InputSchema
+import me.rerere.ai.core.ReasoningLevel
+import me.rerere.ai.core.Tool
+import me.rerere.ai.provider.CustomBody
 import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ModelType
+import me.rerere.ai.provider.ImageGenerationMethod
+import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.ContextLimitSource
+import me.rerere.ai.provider.providers.isLikelyOllama
 import me.rerere.ai.provider.TextGenerationParams
-import me.rerere.ai.provider.filterByKeywords
-import me.rerere.ai.provider.supportsQuota
-import me.rerere.ai.registry.ModelRegistry
+import me.rerere.ai.registry.ModelIdNormalizer
+import me.rerere.ai.ui.MessageChunk
 import me.rerere.ai.ui.UIMessage
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Add01
-import me.rerere.hugeicons.stroke.ArrowDown01
-import me.rerere.hugeicons.stroke.Cancel01
-import me.rerere.hugeicons.stroke.Connect
-import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.FloppyDisk
-import me.rerere.hugeicons.stroke.Package01
-import me.rerere.hugeicons.stroke.Refresh01
-import me.rerere.hugeicons.stroke.Settings03
-import me.rerere.hugeicons.stroke.Share01
-import me.rerere.hugeicons.stroke.Tick01
-import me.rerere.hugeicons.stroke.Tools
+import me.rerere.ai.ui.UIMessagePart
 import com.grexlabs.ai.R
-import com.grexlabs.ai.data.ai.account.preserveCredential
-import com.grexlabs.ai.ui.components.ai.ExtensionEmptyState
+import com.grexlabs.ai.data.ai.models.ModelMetadataResolver
 import com.grexlabs.ai.ui.components.ai.ModelAbilityTag
 import com.grexlabs.ai.ui.components.ai.ModelModalityTag
 import com.grexlabs.ai.ui.components.ai.ModelSelector
 import com.grexlabs.ai.ui.components.ai.ModelTypeTag
-import com.grexlabs.ai.ui.components.ai.ProviderQuotaText
+import com.grexlabs.ai.ui.components.ai.ProviderBalanceText
 import com.grexlabs.ai.ui.components.nav.BackButton
 import com.grexlabs.ai.ui.components.ui.AutoAIIcon
-import com.grexlabs.ai.ui.components.ui.CardGroup
-import com.grexlabs.ai.ui.components.ui.ConnectedChoiceButtons
-import com.grexlabs.ai.ui.components.ui.ConnectedChoiceLabel
-import com.grexlabs.ai.ui.components.ui.ConnectedMultiChoiceButtons
-import com.grexlabs.ai.ui.components.ui.ItemAction
-import com.grexlabs.ai.ui.components.ui.ItemActionMenu
-import com.grexlabs.ai.ui.components.ui.PagerTab
-import com.grexlabs.ai.ui.components.ui.PagerTabs
+import com.grexlabs.ai.ui.components.ui.AutoAIIconWithUrl
+import com.grexlabs.ai.ui.components.ui.EmptyStateCard
+import com.grexlabs.ai.ui.components.ui.ProviderIcon
+import com.grexlabs.ai.ui.components.ui.ModelIcon
 import com.grexlabs.ai.ui.components.ui.ShareSheet
 import com.grexlabs.ai.ui.components.ui.SiliconFlowPowerByIcon
 import com.grexlabs.ai.ui.components.ui.Tag
 import com.grexlabs.ai.ui.components.ui.TagType
-import com.grexlabs.ai.ui.components.ui.cardGroupItemShape
-import com.grexlabs.ai.ui.components.ui.longPressReorder
+import com.grexlabs.ai.ui.components.ui.ToastType
+import com.grexlabs.ai.ui.components.ui.TagsInput
+import com.grexlabs.ai.ui.components.ui.ItemPosition
+import com.grexlabs.ai.ui.components.ui.PhysicsSwipeToDelete
+import com.grexlabs.ai.ui.components.ui.LastChatDestructiveConfirmDialog
 import com.grexlabs.ai.ui.components.ui.rememberShareSheetState
 import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.ui.context.LocalToaster
 import com.grexlabs.ai.ui.hooks.useEditState
+import com.grexlabs.ai.ui.components.ui.lobeHubIconUri
 import com.grexlabs.ai.ui.pages.assistant.detail.CustomBodies
 import com.grexlabs.ai.ui.pages.assistant.detail.CustomHeaders
+import com.grexlabs.ai.ui.pages.setting.components.CustomIconSelector
+import com.grexlabs.ai.ui.pages.setting.components.ModelReasoningConfigEditor
 import com.grexlabs.ai.ui.pages.setting.components.ProviderConfigure
-import com.grexlabs.ai.ui.pages.setting.components.ProviderConnectionTestDialog
-import com.grexlabs.ai.ui.pages.setting.components.SettingProviderQuotaQuery
-import com.grexlabs.ai.ui.theme.CustomColors
+import com.grexlabs.ai.ui.pages.setting.components.SettingProviderBalanceOption
 import com.grexlabs.ai.ui.theme.extendColors
 import com.grexlabs.ai.utils.UiState
-import com.grexlabs.ai.utils.formatNumber
+import com.grexlabs.ai.utils.ImageUtils
 import com.grexlabs.ai.utils.plus
-import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import org.koin.core.parameter.parametersOf
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.util.Locale
+import kotlin.uuid.Uuid
+import com.grexlabs.ai.data.model.Tag as DataTag
+import com.grexlabs.ai.ui.components.ui.FormItem
+import com.grexlabs.ai.ui.pages.backup.ExportKeySelectionDialog
 
-private enum class ProviderDetailTab(
-    override val icon: ImageVector,
-    @param:StringRes private val labelRes: Int,
-) : PagerTab {
-    CONFIG(HugeIcons.Tools, R.string.setting_provider_page_configuration),
-    MODELS(HugeIcons.Package01, R.string.setting_provider_page_models),
-    ADVANCED(HugeIcons.Settings03, R.string.setting_provider_page_advanced_settings);
-
-    override val label: String
-        @Composable get() = stringResource(labelRes)
+internal fun resolveProviderModel(
+    resolver: ModelMetadataResolver,
+    provider: ProviderSetting,
+    model: Model,
+): Model {
+    return resolver.applyToModel(
+        model = model,
+        providerHint = provider,
+    )
 }
 
-private enum class ModelFormTab(
-    override val icon: ImageVector,
-    @param:StringRes private val labelRes: Int,
-) : PagerTab {
-    BASIC(HugeIcons.Package01, R.string.setting_provider_page_basic_settings),
-    ADVANCED(HugeIcons.Settings03, R.string.setting_provider_page_advanced_settings),
-    BUILT_IN_TOOLS(HugeIcons.Tools, R.string.setting_page_built_in_tools);
+internal fun resolveProviderModels(
+    resolver: ModelMetadataResolver,
+    provider: ProviderSetting,
+    models: List<Model>,
+): List<Model> {
+    return resolver.applyToModels(
+        models = models,
+        providerHint = provider,
+    )
+}
 
-    override val label: String
-        @Composable get() = stringResource(labelRes)
+internal fun modelsReferToSameApiModel(savedModel: Model, apiModel: Model): Boolean {
+    val savedKeys = savedModel.matchKeys()
+    val apiKeys = apiModel.matchKeys()
+    if (savedKeys.isEmpty() || apiKeys.isEmpty() || savedKeys.intersect(apiKeys).isEmpty()) {
+        return false
+    }
+
+    if (savedModel.qualifiers() != apiModel.qualifiers()) {
+        return false
+    }
+
+    val savedSlug = savedModel.providerSlug?.normalizeModelMatchToken()
+    val apiSlug = apiModel.providerSlug?.normalizeModelMatchToken()
+    return savedSlug == null || apiSlug == null || savedSlug == apiSlug
+}
+
+private fun Model.qualifiers(): Set<String> {
+    return buildSet {
+        addAll(ModelIdNormalizer.extractModelTagTokens(modelId))
+        modelId.lowercase().split(Regex("[\\-_:\\/\\s()]+")).forEach { token ->
+            if (token in ModelIdNormalizer.removableSuffixes) {
+                add(token)
+            }
+        }
+        canonicalModelId?.lowercase()?.split(Regex("[\\-_:\\/\\s()]+"))?.forEach { token ->
+            if (token in ModelIdNormalizer.removableSuffixes) {
+                add(token)
+            }
+        }
+    }
+}
+
+private fun Model.matchKeys(): Set<String> {
+    return buildSet {
+        modelId.takeIf { it.isNotBlank() }?.let {
+            add(it.lowercase())
+            add(ModelIdNormalizer.preprocess(it))
+            add(ModelIdNormalizer.canonicalize(it))
+        }
+        canonicalModelId?.takeIf { it.isNotBlank() }?.let {
+            add(it.lowercase())
+            add(ModelIdNormalizer.canonicalize(modelId, it))
+            add(ModelIdNormalizer.preprocess(it))
+        }
+    }.filterTo(linkedSetOf()) { it.isNotBlank() }
+}
+
+private fun String.normalizeModelMatchToken(): String {
+    return lowercase()
+        .replace('_', '-')
+        .replace('.', '-')
+}
+
+private fun ProviderSetting.apiModelCacheKey(): String {
+    return when (this) {
+        is ProviderSetting.OpenAI -> listOf(
+            "openai",
+            id.toString(),
+            baseUrl,
+            chatCompletionsPath,
+            useResponseApi.toString(),
+            apiKey.hashCode().toString(),
+            apiKeyPool.map { it.id to it.enabled }.hashCode().toString(),
+        )
+
+        is ProviderSetting.Google -> listOf(
+            "google",
+            id.toString(),
+            baseUrl,
+            vertexAI.toString(),
+            location,
+            projectId,
+            apiKey.hashCode().toString(),
+            apiKeyPool.map { it.id to it.enabled }.hashCode().toString(),
+        )
+
+        is ProviderSetting.Claude -> listOf(
+            "claude",
+            id.toString(),
+            baseUrl,
+            apiKey.hashCode().toString(),
+            apiKeyPool.map { it.id to it.enabled }.hashCode().toString(),
+        )
+
+        is ProviderSetting.ComfyUI -> listOf(
+            "comfyui",
+            id.toString(),
+            baseUrl,
+            workflowJson.hashCode().toString(),
+        )
+
+        is ProviderSetting.LiteRtLocal -> listOf(
+            "litert_local",
+            id.toString(),
+            models.size.toString(),
+        )
+
+        is ProviderSetting.DrawFreeAai -> listOf(
+            "draw_freeaai",
+            id.toString(),
+            models.size.toString(),
+        )
+    }.joinToString("|")
+}
+
+private fun ProviderSetting.canFetchApiModels(): Boolean {
+    return when (this) {
+        is ProviderSetting.OpenAI -> apiKeyPool.any { it.enabled } || apiKey.isNotBlank() || isLikelyOllama()
+        is ProviderSetting.Google -> if (vertexAI) {
+            serviceAccountEmail.isNotBlank() && privateKey.isNotBlank() && projectId.isNotBlank()
+        } else {
+            apiKeyPool.any { it.enabled } || apiKey.isNotBlank()
+        }
+        is ProviderSetting.Claude -> apiKeyPool.any { it.enabled } || apiKey.isNotBlank()
+        is ProviderSetting.ComfyUI -> workflowJson.isNotBlank()
+        is ProviderSetting.LiteRtLocal -> false // on-device: no remote model list
+
+        is ProviderSetting.DrawFreeAai -> false // on-device: no remote model list
+    }
+}
+
+internal fun syncFreshModelMetadata(
+    freshModels: List<Model>,
+    currentProvider: ProviderSetting,
+): ProviderSetting {
+    val updatedModels = currentProvider.models.map { savedModel ->
+        val freshModel = freshModels.firstOrNull { apiModel ->
+            modelsReferToSameApiModel(savedModel, apiModel)
+        }
+        if (freshModel != null) {
+            val preserveManualContext = savedModel.contextLimitSource == ContextLimitSource.MANUAL ||
+                (savedModel.contextLimitSource == null && savedModel.contextWindowTokens != null)
+            savedModel.copy(
+                canonicalModelId = freshModel.canonicalModelId ?: savedModel.canonicalModelId,
+                iconUrl = freshModel.iconUrl,
+                providerSlug = freshModel.providerSlug,
+                contextWindowTokens = if (preserveManualContext) {
+                    savedModel.contextWindowTokens
+                } else {
+                    freshModel.contextWindowTokens ?: savedModel.contextWindowTokens
+                },
+                maxInputTokens = if (preserveManualContext) {
+                    savedModel.maxInputTokens
+                } else {
+                    freshModel.maxInputTokens ?: savedModel.maxInputTokens
+                },
+                maxOutputTokens = if (preserveManualContext) {
+                    savedModel.maxOutputTokens
+                } else {
+                    freshModel.maxOutputTokens ?: savedModel.maxOutputTokens
+                },
+                contextLimitSource = if (preserveManualContext) {
+                    ContextLimitSource.MANUAL
+                } else {
+                    freshModel.contextLimitSource ?: savedModel.contextLimitSource
+                },
+            )
+        } else {
+            savedModel
+        }
+    }
+    return currentProvider.copyProvider(models = updatedModels)
+}
+
+private data class ApiModelSource(
+    val cacheKey: String,
+    val canFetchModels: Boolean,
+)
+
+@Composable
+private fun rememberApiModelSource(provider: ProviderSetting): ApiModelSource {
+    return ApiModelSource(
+        cacheKey = provider.apiModelCacheKey(),
+        canFetchModels = provider.canFetchApiModels(),
+    )
+}
+
+private fun iconFileExtension(context: android.content.Context, uri: android.net.Uri): String {
+    val mimeType = context.contentResolver.getType(uri)?.lowercase()
+    return when {
+        mimeType == "image/svg+xml" -> "svg"
+        mimeType == "image/png" -> "png"
+        mimeType == "image/jpeg" -> "jpg"
+        mimeType == "image/webp" -> "webp"
+        !mimeType.isNullOrBlank() -> android.webkit.MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(mimeType)
+            ?.takeIf { it.isNotBlank() }
+            ?: "png"
+        else -> uri.lastPathSegment
+            ?.substringAfterLast('.', missingDelimiterValue = "")
+            ?.takeIf { it.length in 2..5 }
+            ?: "png"
+    }
+}
+
+private object ApiModelListCache {
+    private val lock = Any()
+    private val modelsByProvider = mutableMapOf<String, List<Model>>()
+
+    fun get(key: String): List<Model>? = synchronized(lock) {
+        modelsByProvider[key]
+    }
+
+    fun put(key: String, models: List<Model>) = synchronized(lock) {
+        modelsByProvider[key] = models
+    }
 }
 
 @Composable
@@ -181,111 +431,217 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
     val provider = settings.providers.find { it.id == id } ?: return
-    val pager = rememberPagerState { ProviderDetailTab.entries.size }
+    val pager = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val context = LocalContext.current
+    var savingResetJob by remember { mutableStateOf<Job?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
 
     val onEdit = { newProvider: ProviderSetting ->
-        vm.updateSettings { latest ->
-            latest.copy(
-                providers = latest.providers.map {
-                    if (newProvider.id == it.id) {
-                        newProvider.preserveCredential(it)
-                    } else {
-                        it
-                    }
+        val newSettings = settings.copy(
+            providers = settings.providers.map {
+                if (newProvider.id == it.id) {
+                    newProvider
+                } else {
+                    it
                 }
-            )
+            }
+        )
+        isSaving = true
+        savingResetJob?.cancel()
+        vm.updateSettings(newSettings)
+        savingResetJob = scope.launch {
+            delay(600)
+            isSaving = false
         }
     }
     val onDelete = {
-        vm.updateSettings { latest ->
-            latest.copy(providers = latest.providers.filter { it.id != provider.id })
-        }
+        val newSettings = settings.copy(
+            providers = settings.providers - provider
+        )
+        vm.updateSettings(newSettings)
         navController.popBackStack()
     }
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
         topBar = {
             TopAppBar(
                 navigationIcon = {
                     BackButton()
                 },
-                colors = CustomColors.topBarColors,
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AutoAIIcon(provider.name, modifier = Modifier.size(22.dp))
+                        ProviderIcon(provider = provider, modifier = Modifier.size(22.dp))
                         Text(text = provider.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 actions = {
-                    // 账号型提供商离开账号就没法用，不提供分享
-                    if (provider !is ProviderSetting.Account) {
-                        val shareSheetState = rememberShareSheetState()
-                        ShareSheet(shareSheetState)
-                        IconButton(
-                            onClick = {
+                    val shareSheetState = rememberShareSheetState()
+                    ShareSheet(shareSheetState)
+
+                    val secretKeyManager = koinInject<com.grexlabs.ai.data.datastore.SecretKeyManager>()
+                    var showExportKeyDialog by remember { mutableStateOf(false) }
+
+                    if (showExportKeyDialog) {
+                        ExportKeySelectionDialog(
+                            providers = listOf(provider),
+                            title = stringResource(R.string.backup_export_select_keys_title),
+                            description = stringResource(R.string.backup_export_select_keys_desc),
+                            onDismiss = { showExportKeyDialog = false },
+                            onConfirm = { selectedKeyIds ->
+                                showExportKeyDialog = false
+                                val exportedPool = provider.apiKeyPool.map { entry ->
+                                    val secret = if (entry.id in selectedKeyIds) {
+                                        secretKeyManager.getPoolApiKey(provider.id, entry.id, entry.key)
+                                    } else ""
+                                    entry.copy(key = secret)
+                                }
+                                val exportedProvider = when (provider) {
+                                    is ProviderSetting.OpenAI -> provider.copy(apiKeyPool = exportedPool)
+                                    is ProviderSetting.Google -> provider.copy(apiKeyPool = exportedPool)
+                                    is ProviderSetting.Claude -> provider.copy(apiKeyPool = exportedPool)
+                                    else -> provider
+                                }
+                                shareSheetState.show(exportedProvider)
+                            }
+                        )
+                    }
+
+                    ConnectionTesterButton(
+                        provider = provider,
+                        scope = scope
+                    )
+
+                    IconButton(
+                        onClick = {
+                            if (provider.apiKeyPool.isNotEmpty()) {
+                                showExportKeyDialog = true
+                            } else {
                                 shareSheetState.show(provider)
                             }
-                        ) {
-                            Icon(HugeIcons.Share01, null)
                         }
+                    ) {
+                        Icon(Icons.Rounded.Share, null)
                     }
                 }
             )
         },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(it)
-                .consumeWindowInsets(it)
-        ) {
-            PagerTabs(
-                pagerState = pager,
-                tabs = ProviderDetailTab.entries,
-                modifier = Modifier.padding(vertical = 4.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-            )
+        bottomBar = {
+            val haptics = com.grexlabs.ai.ui.hooks.rememberPremiumHaptics()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.Center),
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 8.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (pager.currentPage == 0)
+                                            Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                                        else Modifier.clickable {
+                                            haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Tick)
+                                            scope.launch { pager.animateScrollToPage(0) }
+                                        }
+                                    )
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.setting_provider_page_configuration),
+                                    tint = if (pager.currentPage == 0)
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
 
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (pager.currentPage == 1)
+                                            Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                                        else Modifier.clickable {
+                                            haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Tick)
+                                            scope.launch { pager.animateScrollToPage(1) }
+                                        }
+                                    )
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ViewModule,
+                                    contentDescription = stringResource(R.string.setting_provider_page_models),
+                                    tint = if (pager.currentPage == 1)
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+        }
+    ) { contentPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pager,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                    .fillMaxSize()
+                    .consumeWindowInsets(contentPadding)
             ) { page ->
-                when (ProviderDetailTab.entries[page]) {
-                    ProviderDetailTab.CONFIG -> {
+                when {
+                    page == 0 -> {
                         SettingProviderConfigPage(
                             provider = provider,
+                            providerTags = settings.providerTags,
                             onEdit = {
                                 onEdit(it)
-                                toaster.show(
-                                    context.getString(R.string.setting_provider_page_save_success),
-                                    type = ToastType.Success
-                                )
                             },
-                            onDelete = {
-                                onDelete()
-                            }
+                            onUpdateTags = { providerWithNewTags, updatedTags ->
+                                // Update the provider first
+                                val updatedProviders = settings.providers.map {
+                                    if (it.id == providerWithNewTags.id) providerWithNewTags else it
+                                }
+                                
+                                // Auto-cleanup: Filter out tags that are no longer used by any provider
+                                val usedTagIds = updatedProviders.flatMap { it.tags }.toSet()
+                                val cleanedTags = updatedTags.filter { tag -> tag.id in usedTagIds }
+                                
+                                val newSettings = settings.copy(
+                                    providers = updatedProviders,
+                                    providerTags = cleanedTags
+                                )
+                                vm.updateSettings(newSettings)
+                            },
+                            contentPadding = contentPadding,
+                            isSaving = isSaving
                         )
                     }
 
-                    ProviderDetailTab.MODELS -> {
+                    page == 1 -> {
                         SettingProviderModelPage(
                             provider = provider,
-                            onEdit = onEdit
-                        )
-                    }
-
-                    ProviderDetailTab.ADVANCED -> {
-                        SettingProviderAdvancedPage(
-                            provider = provider,
-                            onEdit = onEdit
+                            onEdit = onEdit,
+                            contentPadding = contentPadding
                         )
                     }
                 }
@@ -297,52 +653,88 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
 @Composable
 private fun SettingProviderConfigPage(
     provider: ProviderSetting,
+    providerTags: List<DataTag>,
     onEdit: (ProviderSetting) -> Unit,
-    onDelete: () -> Unit
+    onUpdateTags: (ProviderSetting, List<DataTag>) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    isSaving: Boolean
 ) {
     var internalProvider by remember(provider) { mutableStateOf(provider) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showTestDialog by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .floatingToolbarVerticalNestedScroll(
-                    expanded = expanded,
-                    onExpand = { expanded = true },
-                    onCollapse = { expanded = false },
-                )
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                // 底部留出悬浮工具栏的位置
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 128.dp),
+                .padding(contentPadding)
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ProviderConfigure(
-                provider = internalProvider,
-                onEdit = {
-                    internalProvider = it
-                }
-            )
-
-            // 账号类的额度查询写死在 Provider 里，没有这一项
-            (internalProvider as? ProviderSetting.ApiKey)?.let { apiKeyProvider ->
-                SettingProviderQuotaQuery(
-                    provider = apiKeyProvider,
-                    // 额度按已保存的配置查，没开就不留这一行
-                    supportingContent = if (provider.supportsQuota) {
-                        { ProviderQuotaText(providerSetting = provider) }
-                    } else null,
-                    onEdit = { internalProvider = apiKeyProvider.withQuotaQuery(it) }
+            Card(
+                shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (LocalDarkMode.current) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+            ) {
+                ProviderConfigure(
+                    provider = internalProvider,
+                    modifier = Modifier.padding(16.dp),
+                    showSavingIndicator = isSaving,
+                    onEdit = {
+                        internalProvider = it
+                        // Auto-save immediately
+                        onEdit(it)
+                    }
                 )
             }
+            
+            // Tags section
+            Card(
+                shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (LocalDarkMode.current) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FormItem(
+                        label = {
+                            Text(stringResource(R.string.assistant_page_tags))
+                        },
+                    ) {
+                        TagsInput(
+                            value = internalProvider.tags,
+                            tags = providerTags,
+                            onValueChange = { tagIds, updatedTags ->
+                                // Update internal provider with new tag IDs
+                                val updatedProvider = internalProvider.copyProvider(tags = tagIds)
+                                internalProvider = updatedProvider
+                                // Update both provider and global tags
+                                onUpdateTags(updatedProvider, updatedTags)
+                            },
+                        )
+                    }
+                }
+            }
 
-            // 硅基流动图标
+            if (internalProvider is ProviderSetting.OpenAI) {
+                SettingProviderBalanceOption(
+                    provider = internalProvider,
+                    balanceOption = internalProvider.balanceOption,
+                    onEdit = { 
+                        val updated = internalProvider.copyProvider(balanceOption = it)
+                        internalProvider = updated
+                        onEdit(updated)  // Auto-save like other config fields
+                    }
+                )
+                ProviderBalanceText(providerSetting = provider, style = MaterialTheme.typography.labelSmall)
+            }
+
+            // SiliconFlow icon
             if (provider is ProviderSetting.OpenAI && provider.baseUrl.contains("siliconflow.cn")) {
                 SiliconFlowPowerByIcon(
                     modifier = Modifier
@@ -351,94 +743,21 @@ private fun SettingProviderConfigPage(
                 )
             }
         }
-
-        // 键盘弹出时收起，不然会盖住正在输入的那一行
-        AnimatedVisibility(
-            visible = !WindowInsets.isImeVisible,
+        
+        // Bottom fade gradient
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .offset(y = -ScreenOffset),
-            enter = fadeIn() + scaleIn(initialScale = 0.8f),
-            exit = fadeOut() + scaleOut(targetScale = 0.8f),
-        ) {
-            HorizontalFloatingToolbar(
-                expanded = expanded,
-                colors = CustomColors.floatingToolbarColors,
-                leadingContent = {
-                    IconButton(onClick = { showTestDialog = true }) {
-                        Icon(HugeIcons.Connect, null)
-                    }
-
-                    if (!internalProvider.builtIn) {
-                        IconButton(
-                            onClick = {
-                                showDeleteDialog = true
-                            },
-                        ) {
-                            Icon(HugeIcons.Delete01, stringResource(R.string.delete))
-                        }
-                    }
-                },
-            ) {
-                Button(
-                    onClick = {
-                        val providerToSave: ProviderSetting = internalProvider
-                        onEdit(providerToSave.copyProvider(name = providerToSave.name.trim()))
-                    }
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            HugeIcons.FloppyDisk,
-                            contentDescription = stringResource(R.string.setting_provider_page_save)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.background
                         )
-                        AnimatedVisibility(expanded) {
-                            Row {
-                                Spacer(modifier = Modifier.size(8.dp))
-                                Text(stringResource(R.string.setting_provider_page_save))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // 工具栏在键盘弹出时会被移出 composition，dialog 不能挂在它下面
-    if (showTestDialog) {
-        ProviderConnectionTestDialog(
-            internalProvider = internalProvider,
-            onDismissRequest = { showTestDialog = false },
-        )
-    }
-
-    // Delete confirmation dialog
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = {
-                Text(stringResource(R.string.confirm_delete))
-            },
-            text = {
-                Text(stringResource(R.string.setting_provider_page_delete_dialog_text))
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        onDelete()
-                    }
-                ) {
-                    Text(stringResource(R.string.delete))
-                }
-            }
+                    )
+                )
         )
     }
 }
@@ -446,31 +765,110 @@ private fun SettingProviderConfigPage(
 @Composable
 private fun SettingProviderModelPage(
     provider: ProviderSetting,
-    onEdit: (ProviderSetting) -> Unit
+    onEdit: (ProviderSetting) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     ModelList(
         providerSetting = provider,
-        onUpdateProvider = onEdit
+        onUpdateProvider = onEdit,
+        contentPadding = contentPadding
     )
 }
 
 @Composable
-private fun SettingProviderAdvancedPage(
+private fun ConnectionTesterButton(
     provider: ProviderSetting,
-    onEdit: (ProviderSetting) -> Unit
+    scope: CoroutineScope
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    var showTestDialog by remember { mutableStateOf(false) }
+    val providerManager = koinInject<ProviderManager>()
+    IconButton(
+        onClick = {
+            showTestDialog = true
+        }
     ) {
-        CustomHeaders(
-            headers = provider.customHeaders,
-            onUpdate = { headers ->
-                onEdit(provider.copyProvider(customHeaders = headers))
+        Icon(Icons.Rounded.NetworkCheck, null)
+    }
+    if (showTestDialog) {
+        var model by remember(provider) {
+            mutableStateOf(provider.models.firstOrNull { it.type == ModelType.CHAT })
+        }
+        var testState: UiState<String> by remember { mutableStateOf(UiState.Idle) }
+        AlertDialog(
+            onDismissRequest = { showTestDialog = false },
+            title = {
+                Text(stringResource(R.string.setting_provider_page_test_connection))
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ModelSelector(
+                        modelId = model?.id,
+                        providers = listOf(provider),
+                        type = ModelType.CHAT,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        model = it
+                    }
+                    when (testState) {
+                        is UiState.Loading -> {
+                            LinearWavyProgressIndicator()
+                        }
+
+                        is UiState.Success -> {
+                            Text(
+                                text = stringResource(R.string.setting_provider_page_test_success),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.extendColors.green6
+                            )
+                        }
+
+                        is UiState.Error -> {
+                            Text(
+                                text = (testState as UiState.Error).error.message ?: "Error",
+                                color = MaterialTheme.extendColors.red6,
+                                maxLines = 10
+                            )
+                        }
+
+                        else -> {}
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTestDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            confirmButton = {
+
+                TextButton(
+                    onClick = {
+                        if (model == null) return@TextButton
+                        val providerInstance = providerManager.getProviderByType(provider)
+                        scope.launch {
+                            runCatching {
+                                testState = UiState.Loading
+                                providerInstance.generateText(
+                                    providerSetting = provider,
+                                    messages = listOf(
+                                        UIMessage.user("hello")
+                                    ),
+                                    params = TextGenerationParams(
+                                        model = model!!,
+                                    )
+                                )
+                                testState = UiState.Success("Success")
+                            }.onFailure {
+                                testState = UiState.Error(it)
+                            }
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.setting_provider_page_test))
+                }
             }
         )
     }
@@ -479,95 +877,365 @@ private fun SettingProviderAdvancedPage(
 @Composable
 private fun ModelList(
     providerSetting: ProviderSetting,
-    onUpdateProvider: (ProviderSetting) -> Unit
+    onUpdateProvider: (ProviderSetting) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val providerManager = koinInject<ProviderManager>()
-    // 增删、排序已添加的模型不影响远端列表，去掉 models 再作为 key，避免每次编辑都重新请求
-    val listKey = remember(providerSetting) { providerSetting.copyProvider(models = emptyList()) }
-    var refreshCount by remember { mutableIntStateOf(0) }
-    val remoteModels by produceState(RemoteModels(), listKey, refreshCount) {
-        value = value.copy(loading = true, error = null)
-        value = try {
-            val models = providerManager.getProviderByType(listKey)
-                .listModels(listKey)
-                .sortedBy { it.modelId }
-            RemoteModels(models = models)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e.printStackTrace()
-            // 失败时保留上次拿到的列表
-            value.copy(loading = false, error = e)
-        }
-    }
+    val scope = rememberCoroutineScope()
     var expanded by rememberSaveable { mutableStateOf(true) }
     val lazyListState = rememberLazyListState()
+    val modelItemIndexOffset = 0
     val reorderableLazyListState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        onUpdateProvider(providerSetting.moveMove(from.index, to.index))
+        val fromModelIndex = from.index - modelItemIndexOffset
+        val toModelIndex = to.index - modelItemIndexOffset
+        if (
+            fromModelIndex in providerSetting.models.indices &&
+            toModelIndex in providerSetting.models.indices
+        ) {
+            onUpdateProvider(providerSetting.moveModel(fromModelIndex, toModelIndex))
+        }
+    }
+    val density = LocalDensity.current
+    val haptics = com.grexlabs.ai.ui.hooks.rememberPremiumHaptics()
+    val modelMetadataResolver = koinInject<ModelMetadataResolver>()
+    val apiModelSource = rememberApiModelSource(providerSetting)
+    val apiModelCacheKey = apiModelSource.cacheKey
+    var modelList by remember(apiModelCacheKey) { mutableStateOf(ApiModelListCache.get(apiModelCacheKey)) }
+    var isReloadingModels by remember(apiModelCacheKey) { mutableStateOf(false) }
+    var reloadModelsError by remember(apiModelCacheKey) { mutableStateOf<String?>(null) }
+
+    fun reloadApiModels() {
+        if (isReloadingModels) return
+        if (!apiModelSource.canFetchModels) return
+        scope.launch {
+            isReloadingModels = true
+            reloadModelsError = null
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    providerManager.getProviderByType(providerSetting)
+                        .listModels(providerSetting)
+                        .sortedBy { it.modelId }
+                        .toList()
+                }.let { models ->
+                    resolveProviderModels(modelMetadataResolver, providerSetting, models)
+                }
+            }.onSuccess { freshModels ->
+                ApiModelListCache.put(apiModelCacheKey, freshModels)
+                modelList = freshModels
+                val updatedProvider = syncFreshModelMetadata(
+                    freshModels = freshModels,
+                    currentProvider = providerSetting,
+                )
+                if (updatedProvider != providerSetting) {
+                    onUpdateProvider(updatedProvider)
+                }
+            }.onFailure { error ->
+                reloadModelsError = error.message ?: error::class.simpleName
+            }
+            isReloadingModels = false
+        }
+    }
+
+    LaunchedEffect(apiModelCacheKey, apiModelSource.canFetchModels) {
+        if (modelList == null && apiModelSource.canFetchModels) {
+            reloadApiModels()
+        }
+    }
+    
+    // State for swipe neighbor tracking
+    var draggingIndex by remember { mutableStateOf(-1) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var isUnlocked by remember { mutableStateOf(false) }
+    var neighborsUnlocked by remember { mutableStateOf(false) }
+    var pendingDeleteModel by remember { mutableStateOf<me.rerere.ai.provider.Model?>(null) }
+    
+    
+    val canDelete = true
+    
+    // Reset neighborsUnlocked when offset returns to 0
+    if (dragOffset == 0f && neighborsUnlocked) {
+        neighborsUnlocked = false
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (providerSetting.models.isEmpty()) {
-            ExtensionEmptyState(
-                message = stringResource(R.string.setting_provider_page_no_models),
-                description = stringResource(R.string.setting_provider_page_add_models_hint),
-                icon = HugeIcons.Package01,
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .floatingToolbarVerticalNestedScroll(
-                        expanded = expanded,
-                        onExpand = { expanded = true },
-                        onCollapse = { expanded = false },
-                    ),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 128.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                state = lazyListState
-            ) {
-                items(providerSetting.models, key = { it.id }) { item ->
-                    ReorderableItem(
-                        state = reorderableLazyListState,
-                        key = item.id
-                    ) { isDragging ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .floatingToolbarVerticalNestedScroll(
+                    expanded = expanded,
+                    onExpand = { expanded = true },
+                    onCollapse = { expanded = false },
+                ),
+            contentPadding = contentPadding + PaddingValues(horizontal = 16.dp, vertical = 8.dp) + PaddingValues(bottom = 60.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            state = lazyListState
+        ) {
+
+
+            // 模型列表
+            itemsIndexed(providerSetting.models, key = { _, item -> item.id }) { index, item ->
+                val position = when {
+                    providerSetting.models.size == 1 -> ItemPosition.ONLY
+                    index == 0 -> ItemPosition.FIRST
+                    index == providerSetting.models.lastIndex -> ItemPosition.LAST
+                    else -> ItemPosition.MIDDLE
+                }
+                
+                // Calculate neighbor offset
+                val thresholdPx = with(density) { 35.dp.toPx() }
+                if (draggingIndex >= 0 && !neighborsUnlocked && kotlin.math.abs(dragOffset) >= thresholdPx) {
+                    neighborsUnlocked = true
+                }
+                
+                val shouldNeighborFollow = draggingIndex >= 0 && 
+                    draggingIndex != index && 
+                    !isUnlocked && 
+                    !neighborsUnlocked
+                
+                val neighborOffset = if (shouldNeighborFollow) {
+                    val distance = kotlin.math.abs(index - draggingIndex)
+                    when (distance) {
+                        1 -> dragOffset * 0.35f
+                        2 -> dragOffset * 0.12f
+                        else -> 0f
+                    }
+                } else {
+                    0f
+                }
+                
+                ReorderableItem(
+                    state = reorderableLazyListState,
+                    key = item.id
+                ) { isDragging ->
+
+                    androidx.compose.runtime.key(canDelete) {
                         ModelCard(
                             model = item,
+                            position = position,
+                            canDelete = canDelete,
+                            neighborOffset = neighborOffset,
+                            onDragProgress = { offset, unlocked ->
+                                draggingIndex = index
+                                dragOffset = offset
+                                isUnlocked = unlocked
+                            },
+                            onDragEnd = {
+                                if (draggingIndex == index) {
+                                    draggingIndex = -1
+                                    dragOffset = 0f
+                                }
+                            },
                             onDelete = {
-                                onUpdateProvider(providerSetting.delModel(item))
+                                pendingDeleteModel = item
                             },
                             onEdit = { editedModel ->
                                 onUpdateProvider(providerSetting.editModel(editedModel))
                             },
                             parentProvider = providerSetting,
-                            modifier = longPressReorder(isDragging),
+                            dragHandle = {
+                                IconButton(
+                                    onClick = {},
+                                    modifier = Modifier.longPressDraggableHandle(
+                                        onDragStarted = {
+                                            haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+                                        },
+                                        onDragStopped = {
+                                            haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Thud)
+                                        }
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DragIndicator,
+                                        contentDescription = null
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    if (isDragging) {
+                                        scaleX = 0.95f
+                                        scaleY = 0.95f
+                                    } else {
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                    }
+                                },
+                        )
+                    }
+                }
+            }
+            
+            // Empty state for saved models
+            if (providerSetting.models.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillParentMaxHeight(0.8f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.Cloud,
+                            title = stringResource(R.string.setting_provider_page_no_models),
+                            description = stringResource(R.string.setting_provider_page_add_models_hint),
                         )
                     }
                 }
             }
         }
-        HorizontalFloatingToolbar(
-            expanded = expanded,
-            colors = CustomColors.floatingToolbarColors,
+        // Bottom fade gradient
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.background
+                        )
+                    )
+                )
+        )
+        
+        // Stacked FABs for adding models
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
                 .offset(y = -ScreenOffset),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AddModelButton(
-                remoteModels = remoteModels,
-                onRefresh = { refreshCount++ },
+            // Model picker FAB (gray, like lorebook toggle button)
+            ModelPickerFab(
+                models = modelList.orEmpty(),
+                modelsLoaded = modelList != null,
+                canReload = apiModelSource.canFetchModels,
                 selectedModels = providerSetting.models,
+                isLoading = isReloadingModels,
+                reloadError = reloadModelsError,
+                onReload = ::reloadApiModels,
                 onAddModel = {
                     onUpdateProvider(providerSetting.addModel(it))
                 },
                 onRemoveModel = {
                     onUpdateProvider(providerSetting.delModel(it))
                 },
-                expanded = expanded,
+                onAddModels = { models ->
+                    var updated = providerSetting
+                    models.forEach { model ->
+                        updated = updated.addModel(model)
+                    }
+                    onUpdateProvider(updated)
+                },
+                onRemoveModels = { models ->
+                    var updated = providerSetting
+                    models.forEach { model ->
+                        updated = updated.delModel(model)
+                    }
+                    onUpdateProvider(updated)
+                },
                 parentProvider = providerSetting,
-                onUpdateProvider = onUpdateProvider
+                onInstallModel = null,
             )
+            
+            AddNewModelFab(
+                onAddModel = {
+                    onUpdateProvider(providerSetting.addModel(it))
+                },
+                parentProvider = providerSetting
+            )
+        }
+    }
+
+    pendingDeleteModel?.let { model ->
+        LastChatDestructiveConfirmDialog(
+            title = stringResource(R.string.setting_provider_delete_model_title),
+            consequence = stringResource(R.string.setting_provider_delete_model_consequence),
+            onDismiss = { pendingDeleteModel = null },
+            onConfirm = {
+                pendingDeleteModel = null
+                onUpdateProvider(providerSetting.delModel(model))
+            },
+        )
+    }
+}
+
+
+
+@Composable
+private fun LocalHuggingFaceInstallFab(
+    isDownloading: Boolean,
+    onInstallUrl: (String) -> Unit,
+) {
+    var showSheet by remember { mutableStateOf(false) }
+    var url by remember { mutableStateOf("") }
+    val haptics = com.grexlabs.ai.ui.hooks.rememberPremiumHaptics()
+
+    FloatingActionButton(
+        onClick = {
+            haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+            showSheet = true
+        },
+        shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.local_llm_install_url_action))
+    }
+
+    if (showSheet) {
+        ModalBottomSheet(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            onDismissRequest = { showSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.local_llm_install_url_action),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(R.string.local_llm_install_url_label)) },
+                    supportingText = { Text(stringResource(R.string.local_llm_install_url_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    OutlinedButton(
+                        onClick = { showSheet = false },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Button(
+                        onClick = {
+                            onInstallUrl(url)
+                            url = ""
+                            showSheet = false
+                        },
+                        enabled = url.isNotBlank() && !isDownloading,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.local_llm_install_url_action))
+                    }
+                }
+            }
         }
     }
 }
@@ -579,35 +1247,66 @@ private fun ModelSettingsForm(
     isEdit: Boolean,
     parentProvider: ProviderSetting? = null
 ) {
-    val pagerState = rememberPagerState { ModelFormTab.entries.size }
+    val pagerState = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
+    val providerManager = koinInject<ProviderManager>()
+    val toaster = LocalToaster.current
+    val context = LocalContext.current
+    var isProbingCapabilities by remember(model.id, parentProvider?.id) { mutableStateOf(false) }
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val extension = iconFileExtension(context, uri)
+            val copiedUri = withContext(Dispatchers.IO) {
+                ImageUtils.copyImageToInternalStorage(
+                    context = context,
+                    sourceUri = uri,
+                    fileName = "model_icon_${model.id}.$extension",
+                )
+            }
+            copiedUri?.let { iconUri ->
+                onModelChange(model.copy(customIconUri = iconUri.toString()))
+            }
+        }
+    }
 
     fun setModelId(id: String) {
-        val inputModality = ModelRegistry.MODEL_INPUT_MODALITIES.getData(id)
-        val outputModality = ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(id)
-        val abilities = ModelRegistry.MODEL_ABILITIES.getData(id)
-        onModelChange(
-            model.copy(
-                modelId = id,
-                displayName = id,
-                inputModalities = inputModality,
-                outputModalities = outputModality,
-                abilities = abilities
-            )
-        )
+        onModelChange(model.copy(modelId = id, canonicalModelId = null))
     }
 
     Column {
-        PagerTabs(
-            pagerState = pagerState,
-            tabs = ModelFormTab.entries,
-        )
+        SecondaryTabRow(
+            selectedTabIndex = pagerState.currentPage,
+            containerColor = Color.Transparent,
+        ) {
+            Tab(
+                selected = pagerState.currentPage == 0,
+                onClick = {
+                    scope.launch {
+                        pagerState.animateScrollToPage(0)
+                    }
+                },
+                text = { Text(stringResource(R.string.setting_provider_page_basic_settings)) }
+            )
+            Tab(
+                selected = pagerState.currentPage == 1,
+                onClick = {
+                    scope.launch {
+                        pagerState.animateScrollToPage(1)
+                    }
+                },
+                text = { Text(stringResource(R.string.setting_provider_page_advanced_settings)) }
+            )
+        }
 
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth()
         ) { page ->
-            when (ModelFormTab.entries[page]) {
-                ModelFormTab.BASIC -> {
+            when (page) {
+                0 -> {
                     // 基本设置页面
                     Column(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -630,22 +1329,49 @@ private fun ModelSettingsForm(
                                     Text(stringResource(R.string.setting_provider_page_model_id_placeholder))
                                 }
                             },
-                            enabled = !isEdit
+                            enabled = !isEdit,
+                            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
                         )
 
-                        OutlinedTextField(
-                            value = model.displayName,
-                            onValueChange = {
-                                onModelChange(model.copy(displayName = it))
-                            },
-                            label = { Text(stringResource(if (isEdit) R.string.setting_provider_page_model_name else R.string.setting_provider_page_model_display_name)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                if (!isEdit) {
-                                    Text(stringResource(R.string.setting_provider_page_model_display_name_placeholder))
-                                }
+                        // Display name with catalog icon preview
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            CustomIconSelector(
+                                customIconUri = model.customIconUri,
+                                onPickFile = {
+                                    imagePickerLauncher.launch(arrayOf("image/*", "image/svg+xml"))
+                                },
+                                onPickLobeHubIcon = { slug ->
+                                    onModelChange(model.copy(customIconUri = lobeHubIconUri(slug)))
+                                },
+                                onReset = {
+                                    onModelChange(model.copy(customIconUri = null))
+                                },
+                            ) { iconModifier ->
+                                ModelIcon(
+                                    model = model,
+                                    provider = parentProvider,
+                                    modifier = iconModifier,
+                                )
                             }
-                        )
+                            OutlinedTextField(
+                                value = model.displayName,
+                                onValueChange = {
+                                    onModelChange(model.copy(displayName = it))
+                                },
+                                label = { Text(stringResource(if (isEdit) R.string.setting_provider_page_model_name else R.string.setting_provider_page_model_display_name)) },
+                                modifier = Modifier.weight(1f),
+                                placeholder = {
+                                    if (!isEdit) {
+                                        Text(stringResource(R.string.setting_provider_page_model_display_name_placeholder))
+                                    }
+                                },
+                                shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                            )
+                        }
 
                         ModelTypeSelector(
                             selectedType = model.type,
@@ -653,6 +1379,93 @@ private fun ModelSettingsForm(
                                 onModelChange(model.copy(type = it))
                             }
                         )
+
+                        if (model.type == ModelType.STT) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            ModelSttOptionsForm(
+                                sttOptions = model.sttOptions,
+                                onUpdate = {
+                                    onModelChange(model.copy(sttOptions = it))
+                                }
+                            )
+                        }
+
+
+                        if (model.type == ModelType.CHAT && parentProvider != null) {
+                            ModelCapabilityProbeButton(
+                                enabled = model.modelId.isNotBlank(),
+                                isLoading = isProbingCapabilities,
+                                onClick = {
+                                    scope.launch {
+                                        isProbingCapabilities = true
+                                        runCatching {
+                                            probeModelCapabilities(
+                                                providerManager = providerManager,
+                                                provider = parentProvider,
+                                                model = model,
+                                            )
+                                        }.onSuccess { probedCapabilities ->
+                                            if (probedCapabilities == null) {
+                                                toaster.show(
+                                                    context.getString(R.string.setting_provider_page_probe_capabilities_no_data),
+                                                    type = ToastType.Info,
+                                                )
+                                            } else {
+                                                val updatedModel = model.copy(
+                                                    inputModalities = probedCapabilities.inputModalities,
+                                                    outputModalities = probedCapabilities.outputModalities,
+                                                    abilities = probedCapabilities.abilities,
+                                                )
+                                                if (
+                                                    updatedModel.inputModalities == model.inputModalities &&
+                                                    updatedModel.outputModalities == model.outputModalities &&
+                                                    updatedModel.abilities == model.abilities
+                                                ) {
+                                                    toaster.show(
+                                                        context.getString(R.string.setting_provider_page_probe_capabilities_unchanged),
+                                                        type = ToastType.Info,
+                                                    )
+                                                } else {
+                                                    onModelChange(updatedModel)
+                                                    toaster.show(
+                                                        context.getString(R.string.setting_provider_page_probe_capabilities_success),
+                                                        type = ToastType.Success,
+                                                    )
+                                                }
+                                            }
+                                        }.onFailure { error ->
+                                            toaster.show(
+                                                context.getString(
+                                                    R.string.setting_provider_page_probe_capabilities_error,
+                                                    error.message ?: context.getString(R.string.backup_page_unknown_error),
+                                                ),
+                                                type = ToastType.Error,
+                                            )
+                                        }
+                                        isProbingCapabilities = false
+                                    }
+                                },
+                            )
+                        }
+
+                        // Image Generation Method selector (only for IMAGE type)
+                        if (model.type == ModelType.IMAGE) {
+                            ImageGenerationMethodSelector(
+                                selectedMethod = model.imageGenerationMethod,
+                                onMethodSelected = {
+                                    onModelChange(model.copy(imageGenerationMethod = it))
+                                },
+                                supportsImageInput = model.inputModalities.contains(Modality.IMAGE),
+                                onImageInputChanged = { supportsImage ->
+                                    val newInputModalities = if (supportsImage) {
+                                        model.inputModalities + Modality.IMAGE
+                                    } else {
+                                        model.inputModalities - Modality.IMAGE
+                                    }
+                                    onModelChange(model.copy(inputModalities = newInputModalities))
+                                }
+                            )
+                        }
 
                         ModelModalitySelector(
                             model = model,
@@ -673,36 +1486,39 @@ private fun ModelSettingsForm(
                                     onModelChange(model.copy(abilities = it))
                                 }
                             )
+                        }
 
-                            ModelContextLengthSelector(
-                                contextLength = model.contextLength,
-                                onUpdateContextLength = {
-                                    onModelChange(model.copy(contextLength = it))
+                        if (model.type == ModelType.CHAT) {
+                            ModelContextLimits(
+                                model = model,
+                                onModelChange = onModelChange,
+                            )
+                            BackendModelToggle(
+                                backend = model.backend,
+                                onBackendChange = {
+                                    onModelChange(model.copy(backend = it))
                                 }
                             )
                         }
                     }
                 }
 
-                ModelFormTab.ADVANCED -> {
+                1 -> {
                     // 高级设置页面
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 16.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // 覆盖配置是提供商的独立副本，账号凭据不能复制出去，账号型提供商不支持覆盖
-                        if (parentProvider !is ProviderSetting.Account) {
-                            ProviderOverrideSettings(
-                                providerOverride = model.providerOverwrite,
-                                onUpdateProviderOverride = { providerOverride ->
-                                    onModelChange(model.copy(providerOverwrite = providerOverride))
-                                },
-                                parentProvider = parentProvider
-                            )
-                        }
+                        ProviderOverrideSettings(
+                            providerOverride = model.providerOverwrite,
+                            onUpdateProviderOverride = { providerOverride ->
+                                onModelChange(model.copy(providerOverwrite = providerOverride))
+                            },
+                            parentProvider = parentProvider
+                        )
 
                         CustomHeaders(
                             headers = model.customHeaders,
@@ -717,123 +1533,285 @@ private fun ModelSettingsForm(
                                 onModelChange(model.copy(customBodies = bodies))
                             }
                         )
-                    }
-                }
 
-                ModelFormTab.BUILT_IN_TOOLS -> {
-                    // 内置工具页面
-                    BuiltInToolsSettings(
-                        tools = model.tools,
-                        onUpdateTools = { tools ->
-                            onModelChange(model.copy(tools = tools))
+                        if (model.type == ModelType.CHAT) {
+                            ModelReasoningConfigEditor(
+                                model = model,
+                                onModelChange = onModelChange,
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
     }
 }
 
-/** 提供商远端的可用模型列表，[error] 不为空时 [models] 是上次成功拿到的结果 */
-private data class RemoteModels(
-    val models: List<Model> = emptyList(),
-    val loading: Boolean = false,
-    val error: Throwable? = null,
-)
-
 @Composable
-private fun AddModelButton(
-    remoteModels: RemoteModels,
-    onRefresh: () -> Unit,
+private fun ModelPickerFab(
+    models: List<Model>,
+    modelsLoaded: Boolean,
+    canReload: Boolean,
     selectedModels: List<Model>,
-    expanded: Boolean,
+    isLoading: Boolean,
+    reloadError: String?,
+    onReload: () -> Unit,
     onAddModel: (Model) -> Unit,
     onRemoveModel: (Model) -> Unit,
+    onAddModels: (List<Model>) -> Unit,
+    onRemoveModels: (List<Model>) -> Unit,
     parentProvider: ProviderSetting,
-    onUpdateProvider: (ProviderSetting) -> Unit
+    onInstallModel: ((Model) -> Unit)? = null,
 ) {
-    val dialogState = useEditState<Model> {
-        onAddModel(it.copy(displayName = it.displayName.trim()))
+    var showPicker by remember { mutableStateOf(false) }
+    val haptics = com.grexlabs.ai.ui.hooks.rememberPremiumHaptics()
+    val modelMetadataResolver = koinInject<ModelMetadataResolver>()
+
+    LaunchedEffect(showPicker, modelsLoaded, canReload, isLoading, reloadError) {
+        if (showPicker && !modelsLoaded && canReload && !isLoading && reloadError == null) {
+            onReload()
+        }
     }
-    val scope = rememberCoroutineScope()
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    
+    FloatingActionButton(
+        onClick = { 
+            showPicker = true
+            haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Tick)
+        },
+        shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
-        ModelPicker(
-            remoteModels = remoteModels,
-            onRefresh = onRefresh,
-            selectedModels = selectedModels,
-            onModelSelected = { model ->
-                val inputModalities = ModelRegistry.MODEL_INPUT_MODALITIES.getData(model.modelId)
-                val outputModalities = ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(model.modelId)
-                val abilities = ModelRegistry.MODEL_ABILITIES.getData(model.modelId)
-                onAddModel(
-                    model.copy(
-                        inputModalities = inputModalities,
-                        outputModalities = outputModalities,
-                        abilities = abilities
-                    )
-                )
-            },
-            onModelDeselected = { model ->
-                onRemoveModel(model)
-            },
-            onAllModelSelected = {
-                onUpdateProvider(
-                    parentProvider.copyProvider(
-                        models = parentProvider.models + it.filter { model ->
-                            parentProvider.models.none { existing -> existing.modelId == model.modelId }
-                        }.map { model ->
-                            model.copy(
-                                inputModalities = ModelRegistry.MODEL_INPUT_MODALITIES.getData(model.modelId),
-                                outputModalities = ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(model.modelId),
-                                abilities = ModelRegistry.MODEL_ABILITIES.getData(model.modelId)
-                            )
-                        }
-                    )
-                )
-            },
-            onAllModelDeselected = { filteredModels ->
-                onUpdateProvider(
-                    parentProvider.copyProvider(
-                        models = parentProvider.models.filter { model ->
-                            filteredModels.none { filtered -> filtered.modelId == model.modelId }
-                        }
-                    )
-                )
-            }
+        Icon(
+            Icons.Rounded.Widgets,
+            contentDescription = stringResource(R.string.setting_provider_page_add_from_list)
         )
-
-        Button(
-            onClick = {
-                dialogState.open(Model())
-            }
+    }
+    
+    if (showPicker) {
+        ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+            onDismissRequest = { showPicker = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
-            Row(
-                modifier = Modifier,
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    HugeIcons.Add01,
-                    contentDescription = stringResource(R.string.setting_provider_page_add_model)
-                )
-                AnimatedVisibility(expanded) {
-                    Row {
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text(stringResource(R.string.setting_provider_page_add_new_model))
+            var filterText by remember { mutableStateOf("") }
+            val filterKeywords = filterText.split(" ").filter { it.isNotBlank() }
+            val resolvedModels = remember(models, parentProvider) {
+                resolveProviderModels(modelMetadataResolver, parentProvider, models)
+            }
+            val filteredModels = resolvedModels.fastFilter {
+                if (filterKeywords.isEmpty()) {
+                    true
+                } else {
+                    filterKeywords.all { keyword ->
+                        it.modelId.contains(keyword, ignoreCase = true) ||
+                        it.displayName.contains(keyword, ignoreCase = true)
                     }
                 }
             }
+            val allFilteredSelected = filteredModels.isNotEmpty() && filteredModels.all { model ->
+                selectedModels.any { selected -> modelsReferToSameApiModel(selected, model) }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(500.dp)
+                    .padding(8.dp)
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                            onClick = {
+                                haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+                                if (allFilteredSelected) {
+                                    val modelsToRemove = filteredModels.mapNotNull { model ->
+                                        selectedModels.firstOrNull { selected -> modelsReferToSameApiModel(selected, model) }
+                                    }
+                                    if (modelsToRemove.isNotEmpty()) {
+                                        onRemoveModels(modelsToRemove)
+                                    }
+                                } else {
+                                    val modelsToAdd = filteredModels.filter { model ->
+                                        !selectedModels.any { selected -> modelsReferToSameApiModel(selected, model) }
+                                    }
+                                    if (modelsToAdd.isNotEmpty()) {
+                                        onAddModels(modelsToAdd)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.height(40.dp),
+                        ) {
+                            Text(stringResource(if (allFilteredSelected) R.string.deselect_all else R.string.select_all))
+                        }
+                        if (isLoading) {
+                            LinearWavyProgressIndicator(modifier = Modifier.weight(1f))
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                        Button(
+                            onClick = {
+                                haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+                                onReload()
+                            },
+                            enabled = canReload && !isLoading,
+                            modifier = Modifier.height(40.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            Spacer(Modifier.size(4.dp))
+                            Text(stringResource(R.string.setting_provider_page_reload_models))
+                        }
+                }
+                reloadError?.let { error ->
+                        Text(
+                            text = stringResource(R.string.setting_provider_page_reload_models_error, error),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (filteredModels.isEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (canReload) R.string.setting_provider_page_no_models_with_api_key
+                                        else R.string.setting_provider_page_no_models_no_api_key
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+                    }
+                    items(filteredModels) { model ->
+                        val selectedModel = selectedModels.firstOrNull { selected -> modelsReferToSameApiModel(selected, model) }
+                        val isSelected = selectedModel != null
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val scale by animateFloatAsState(
+                            targetValue = if (isPressed) 0.98f else 1f,
+                            animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
+                            label = "api_model_card_scale",
+                        )
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                ) {
+                                    haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+                                    if (isSelected) {
+                                        onRemoveModel(selectedModel ?: model)
+                                    } else {
+                                        onAddModel(model)
+                                    }
+                                },
+                            shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+                            colors = androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = if (com.grexlabs.ai.ui.theme.LocalDarkMode.current) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent
+                            )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                            ) {
+                                ModelIcon(
+                                    model = model,
+                                    provider = parentProvider,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = model.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = model.modelId,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        ModelTypeTag(model = model)
+                                        ModelModalityTag(model = model)
+                                        ModelAbilityTag(model = model)
+                                    }
+                                }
+                                ModelSelectionCircle(selected = isSelected)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = filterText,
+                    onValueChange = { filterText = it },
+                    label = { Text(stringResource(R.string.setting_provider_page_filter_placeholder)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.setting_provider_page_filter_example)) },
+                    singleLine = true,
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.SearchField,
+                )
+            }
         }
     }
+}
 
+@Composable
+private fun AddNewModelFab(
+    onAddModel: (Model) -> Unit,
+    parentProvider: ProviderSetting
+) {
+    val dialogState = useEditState<Model> { onAddModel(it) }
+    val scope = rememberCoroutineScope()
+    val haptics = com.grexlabs.ai.ui.hooks.rememberPremiumHaptics()
+    val modelMetadataResolver = koinInject<ModelMetadataResolver>()
+    
+    FloatingActionButton(
+        onClick = { 
+            dialogState.open(Model())
+            haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+        },
+        shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.setting_provider_page_add_model))
+    }
+    
     if (dialogState.isEditing) {
         dialogState.currentState?.let { modelState ->
-            val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
                 onDismissRequest = {
                     dialogState.dismiss()
                 },
@@ -848,7 +1826,7 @@ private fun AddModelButton(
                             }
                         }
                     ) {
-                        Icon(HugeIcons.ArrowDown01, null)
+                        Icon(Icons.Rounded.KeyboardArrowDown, null)
                     }
                 }
             ) {
@@ -882,19 +1860,25 @@ private fun AddModelButton(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        TextButton(
+                        OutlinedButton(
                             onClick = {
                                 dialogState.dismiss()
                             },
+                            modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.cancel))
                         }
                         Button(
                             onClick = {
-                                if (modelState.modelId.isNotBlank() && modelState.displayName.isNotBlank()) {
+                                if (modelState.modelId.isNotBlank()) {
+                                    dialogState.currentState = modelMetadataResolver.applyToModel(
+                                        model = modelState,
+                                        providerHint = parentProvider,
+                                    )
                                     dialogState.confirm()
                                 }
                             },
+                            modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.setting_provider_page_add))
                         }
@@ -906,125 +1890,178 @@ private fun AddModelButton(
 }
 
 @Composable
+private fun ModelSelectionCircle(selected: Boolean) {
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.78f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+        label = "model_selection_circle_scale",
+    )
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .then(
+                if (selected) {
+                    Modifier.background(MaterialTheme.colorScheme.primary)
+                } else {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = MaterialTheme.colorScheme.outline,
+                        shape = CircleShape,
+                    )
+                }
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ModelPicker(
-    remoteModels: RemoteModels,
-    onRefresh: () -> Unit,
+    models: List<Model>,
     selectedModels: List<Model>,
     onModelSelected: (Model) -> Unit,
     onModelDeselected: (Model) -> Unit,
-    onAllModelSelected: (List<Model>) -> Unit,
-    onAllModelDeselected: (List<Model>) -> Unit
+    onModelsSelected: (List<Model>) -> Unit = {},
+    onModelsDeselected: (List<Model>) -> Unit = {},
+    parentProvider: ProviderSetting
 ) {
     var showModal by remember { mutableStateOf(false) }
+    val modelMetadataResolver = koinInject<ModelMetadataResolver>()
     if (showModal) {
         ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             onDismissRequest = { showModal = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true
+            )
         ) {
             var filterText by remember { mutableStateOf("") }
-            val filteredModels = remoteModels.models.filterByKeywords(filterText)
+            val filterKeywords = filterText.split(" ").filter { it.isNotBlank() }
+            val filteredModels = models.fastFilter {
+                if (filterKeywords.isEmpty()) {
+                    true
+                } else {
+                    filterKeywords.all { keyword ->
+                        it.modelId.contains(keyword, ignoreCase = true) ||
+                            it.displayName.contains(keyword, ignoreCase = true)
+                    }
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.9f)
+                    .height(500.dp)
                     .padding(8.dp)
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // 标题栏和添加所有按钮
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.setting_provider_page_avaliable_models),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    IconButton(
-                        onClick = onRefresh,
-                        enabled = !remoteModels.loading,
-                    ) {
-                        Icon(HugeIcons.Refresh01, contentDescription = "Refresh")
+                // Select All / Deselect All - show only one based on selection state
+                val allFilteredSelected = filteredModels.isNotEmpty() && filteredModels.all { model ->
+                    selectedModels.any { selected -> modelsReferToSameApiModel(selected, model) }
+                }
+                
+                if (allFilteredSelected) {
+                    // All filtered models are selected, show Deselect All
+                    TextButton(onClick = {
+                        val modelsToRemove = filteredModels.mapNotNull { model ->
+                            selectedModels.firstOrNull { selected -> modelsReferToSameApiModel(selected, model) }
+                        }
+                        if (modelsToRemove.isNotEmpty()) {
+                            onModelsDeselected(modelsToRemove)
+                        }
+                    }) {
+                        Text(stringResource(R.string.deselect_all))
                     }
-
-                    val unselectedCount = filteredModels.count { model ->
-                        selectedModels.none { it.modelId == model.modelId }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            if (unselectedCount > 0) {
-                                onAllModelSelected(filteredModels)
-                            } else {
-                                onAllModelDeselected(filteredModels)
-                            }
-                        },
-                    ) {
-                        Text(
-                            if (unselectedCount > 0) stringResource(
-                                R.string.setting_provider_page_select_all,
-                                unselectedCount
-                            ) else stringResource(R.string.setting_provider_page_deselect_models)
-                        )
+                } else {
+                    // Not all selected, show Select All
+                    TextButton(onClick = {
+                        val modelsToAdd = filteredModels.filter { model ->
+                            !selectedModels.any { selected -> modelsReferToSameApiModel(selected, model) }
+                        }.map { model ->
+                            resolveProviderModel(modelMetadataResolver, parentProvider, model)
+                        }
+                        if (modelsToAdd.isNotEmpty()) {
+                            onModelsSelected(modelsToAdd)
+                        }
+                    }) {
+                        Text(stringResource(R.string.select_all))
                     }
                 }
-
-                if (remoteModels.loading) {
-                    LinearWavyProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                    )
-                }
-
-                remoteModels.error?.let { error ->
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                    ) {
-                        Text(
-                            text = error.message ?: error.javaClass.simpleName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                    }
-                }
-
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                        .weight(1f)
+                        .clipToBounds(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(8.dp),
                 ) {
-                    itemsIndexed(filteredModels) { index, it ->
-                        Surface(
-                            shape = cardGroupItemShape(index, filteredModels.size),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    // Empty state for API model list
+                    if (models.isEmpty()) {
+                        item {
+                            // Check if provider has an API key
+                            val hasApiKey = when (parentProvider) {
+                                is ProviderSetting.OpenAI -> parentProvider.apiKeyPool.any { it.enabled } || parentProvider.apiKey.isNotBlank()
+                                is ProviderSetting.Google -> parentProvider.apiKeyPool.any { it.enabled } || parentProvider.apiKey.isNotBlank()
+                                is ProviderSetting.Claude -> parentProvider.apiKeyPool.any { it.enabled } || parentProvider.apiKey.isNotBlank()
+                                is ProviderSetting.ComfyUI -> parentProvider.workflowJson.isNotBlank()
+                                is ProviderSetting.LiteRtLocal -> true
+
+                                is ProviderSetting.DrawFreeAai -> true
+                            }
+                            
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (hasApiKey) R.string.setting_provider_page_no_models_with_api_key
+                                        else R.string.setting_provider_page_no_models_no_api_key
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+                    }
+                    items(filteredModels) {
+                        Card(
+                            shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+                            colors = androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = if (com.grexlabs.ai.ui.theme.LocalDarkMode.current) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(
-                                    12.dp
+                                    8.dp
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+                                    .padding(8.dp),
                             ) {
-                                AutoAIIcon(
-                                    it.modelId,
-                                    Modifier.size(32.dp)
+                                ModelIcon(
+                                    model = it,
+                                    provider = parentProvider,
+                                    modifier = Modifier.size(32.dp)
                                 )
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(
@@ -1033,21 +2070,25 @@ private fun ModelPicker(
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text(
-                                        text = it.modelId,
+                                        text = it.displayName,
                                         style = MaterialTheme.typography.titleSmall,
                                     )
+                                    Text(
+                                        text = it.modelId,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
 
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         val modelMeta = remember(it) {
-                                            it.copy(
-                                                inputModalities = ModelRegistry.MODEL_INPUT_MODALITIES.getData(it.modelId),
-                                                outputModalities = ModelRegistry.MODEL_OUTPUT_MODALITIES.getData(it.modelId),
-                                                abilities = ModelRegistry.MODEL_ABILITIES.getData(it.modelId),
-                                            )
+                                            resolveProviderModel(modelMetadataResolver, parentProvider, it)
                                         }
+                                        ModelTypeTag(
+                                            model = modelMeta,
+                                        )
                                         ModelModalityTag(
                                             model = modelMeta,
                                         )
@@ -1056,20 +2097,20 @@ private fun ModelPicker(
                                         )
                                     }
                                 }
-                                val added = selectedModels.any { model -> model.modelId == it.modelId }
-                                FilledTonalIconToggleButton(
-                                    checked = added,
-                                    onCheckedChange = { checked ->
-                                        if (checked) {
-                                            onModelSelected(it)
-                                        } else {
+                                IconButton(
+                                    onClick = {
+                                        val selectedModel = selectedModels.firstOrNull { model -> modelsReferToSameApiModel(model, it) }
+                                        if (selectedModel != null) {
                                             // 从selectedModels中计算出要删除的model，因为删除需要id匹配，而不是ModelId
-                                            onModelDeselected(selectedModels.firstOrNull { model -> model.modelId == it.modelId }
-                                                ?: it)
+                                            onModelDeselected(selectedModel)
+                                        } else {
+                                            onModelSelected(resolveProviderModel(modelMetadataResolver, parentProvider, it))
                                         }
                                     }
                                 ) {
-                                    Icon(if (added) HugeIcons.Tick01 else HugeIcons.Add01, null)
+                                    ModelSelectionCircle(
+                                        selected = selectedModels.any { model -> modelsReferToSameApiModel(model, it) }
+                                    )
                                 }
                             }
                         }
@@ -1085,15 +2126,17 @@ private fun ModelPicker(
                     placeholder = {
                         Text(stringResource(R.string.setting_provider_page_filter_example))
                     },
+                    singleLine = true,
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.SearchField,
                 )
             }
         }
     }
     BadgedBox(
         badge = {
-            if (remoteModels.models.isNotEmpty()) {
+            if (models.isNotEmpty()) {
                 Badge {
-                    Text(remoteModels.models.size.toString())
+                    Text(models.size.toString())
                 }
             }
         }
@@ -1103,8 +2146,446 @@ private fun ModelPicker(
                 showModal = true
             }
         ) {
-            Icon(HugeIcons.Package01, null)
+            Icon(Icons.Rounded.Widgets, null)
         }
+    }
+}
+
+private data class ProbedModelCapabilities(
+    val inputModalities: List<Modality>,
+    val outputModalities: List<Modality>,
+    val abilities: List<ModelAbility>,
+)
+
+private const val CAPABILITY_PROBE_TOOL_NAME = "lastchat_capability_probe_tool"
+private const val CAPABILITY_PROBE_IMAGE_DATA_URI =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF9sAAAAASUVORK5CYII="
+
+private suspend fun probeModelCapabilities(
+    providerManager: ProviderManager,
+    provider: ProviderSetting,
+    model: Model,
+): ProbedModelCapabilities? {
+    return when (provider) {
+        is ProviderSetting.OpenAI -> probeModelCapabilities(
+            providerInstance = providerManager.getProviderByType(provider),
+            provider = provider,
+            model = model,
+        )
+
+        is ProviderSetting.Google -> probeModelCapabilities(
+            providerInstance = providerManager.getProviderByType(provider),
+            provider = provider,
+            model = model,
+        )
+
+        is ProviderSetting.Claude -> probeModelCapabilities(
+            providerInstance = providerManager.getProviderByType(provider),
+            provider = provider,
+            model = model,
+        )
+
+        is ProviderSetting.ComfyUI -> null
+        is ProviderSetting.LiteRtLocal -> null
+
+        is ProviderSetting.DrawFreeAai -> null
+    }
+}
+
+private suspend fun <T : ProviderSetting> probeModelCapabilities(
+    providerInstance: Provider<T>,
+    provider: T,
+    model: Model,
+): ProbedModelCapabilities? {
+    val apiModel = runCatching { providerInstance.listModels(provider).findExactModel(model.modelId) }
+        .getOrNull()
+
+    ensureModelResponds(
+        providerInstance = providerInstance,
+        provider = provider,
+        model = model,
+    )
+
+    val supportsVisionInput = apiModel?.inputModalities?.contains(Modality.IMAGE) == true ||
+        runCatching {
+            probeVisionInputSupport(
+                providerInstance = providerInstance,
+                provider = provider,
+                model = model,
+            )
+        }.getOrDefault(false)
+
+    val supportsToolCalling = apiModel?.abilities?.contains(ModelAbility.TOOL) == true ||
+        runCatching {
+            probeToolSupport(
+                providerInstance = providerInstance,
+                provider = provider,
+                model = model,
+            )
+        }.getOrDefault(false)
+
+    val supportsReasoning = apiModel?.abilities?.contains(ModelAbility.REASONING) == true ||
+        runCatching {
+            probeReasoningSupport(
+                providerInstance = providerInstance,
+                provider = provider,
+                model = model,
+            )
+        }.getOrDefault(false)
+
+    val hasExternalSignal = apiModel != null || supportsVisionInput || supportsToolCalling || supportsReasoning
+    if (!hasExternalSignal) {
+        return null
+    }
+
+    val inputModalities = linkedSetOf<Modality>().apply {
+        addAll(model.inputModalities.ifEmpty { listOf(Modality.TEXT) })
+        add(Modality.TEXT)
+        addAll(apiModel?.inputModalities.orEmpty())
+        if (supportsVisionInput) {
+            add(Modality.IMAGE)
+        }
+    }.toList()
+
+    val outputModalities = linkedSetOf<Modality>().apply {
+        addAll(model.outputModalities.ifEmpty { listOf(Modality.TEXT) })
+        add(Modality.TEXT)
+        addAll(apiModel?.outputModalities.orEmpty())
+    }.toList()
+
+    val abilities = linkedSetOf<ModelAbility>().apply {
+        addAll(model.abilities)
+        addAll(apiModel?.abilities.orEmpty())
+        if (supportsToolCalling) {
+            add(ModelAbility.TOOL)
+        }
+        if (supportsReasoning) {
+            add(ModelAbility.REASONING)
+        }
+    }.toList()
+
+    return ProbedModelCapabilities(
+        inputModalities = inputModalities,
+        outputModalities = outputModalities,
+        abilities = abilities,
+    )
+}
+
+private suspend fun <T : ProviderSetting> ensureModelResponds(
+    providerInstance: Provider<T>,
+    provider: T,
+    model: Model,
+) {
+    providerInstance.generateText(
+        providerSetting = provider,
+        messages = listOf(UIMessage.user("Reply with OK only.")),
+        params = TextGenerationParams(
+            model = model.copy(abilities = emptyList()),
+            maxTokens = 8,
+            thinkingBudget = 0,
+            customHeaders = model.customHeaders,
+            customBody = model.customBodies,
+        ),
+    )
+}
+
+private suspend fun <T : ProviderSetting> probeToolSupport(
+    providerInstance: Provider<T>,
+    provider: T,
+    model: Model,
+): Boolean {
+    val response = providerInstance.generateText(
+        providerSetting = provider,
+        messages = listOf(
+            UIMessage.system("You are testing tool support. Call the provided tool immediately and do not answer with plain text."),
+            UIMessage.user("Call the capability probe tool now."),
+        ),
+        params = TextGenerationParams(
+            model = model.copy(
+                abilities = (model.abilities + ModelAbility.TOOL).distinct(),
+            ),
+            maxTokens = 32,
+            tools = listOf(
+                Tool(
+                    name = CAPABILITY_PROBE_TOOL_NAME,
+                    description = "Simple capability probe tool.",
+                    parameters = {
+                        InputSchema.Obj(
+                            properties = JsonObject(emptyMap()),
+                            required = emptyList(),
+                        )
+                    },
+                    execute = { JsonNull },
+                )
+            ),
+            thinkingBudget = 0,
+            customHeaders = model.customHeaders,
+            customBody = model.customBodies + buildToolProbeCustomBodies(provider),
+        ),
+    )
+
+    return response.primaryMessage()
+        ?.parts
+        ?.filterIsInstance<UIMessagePart.ToolCall>()
+        ?.any { it.toolName == CAPABILITY_PROBE_TOOL_NAME }
+        ?: false
+}
+
+private suspend fun <T : ProviderSetting> probeReasoningSupport(
+    providerInstance: Provider<T>,
+    provider: T,
+    model: Model,
+): Boolean {
+    val response = providerInstance.generateText(
+        providerSetting = provider,
+        messages = listOf(UIMessage.user("Reply with the single word OK.")),
+        params = TextGenerationParams(
+            model = model.copy(
+                abilities = (model.abilities + ModelAbility.REASONING).distinct(),
+            ),
+            maxTokens = 32,
+            thinkingBudget = ReasoningLevel.LOW.budgetTokens,
+            customHeaders = model.customHeaders,
+            customBody = model.customBodies,
+        ),
+    )
+
+    return response.primaryMessage()
+        ?.parts
+        ?.any { part ->
+            part is UIMessagePart.Reasoning && part.reasoning.isNotBlank()
+        }
+        ?: false
+}
+
+private suspend fun <T : ProviderSetting> probeVisionInputSupport(
+    providerInstance: Provider<T>,
+    provider: T,
+    model: Model,
+): Boolean {
+    providerInstance.generateText(
+        providerSetting = provider,
+        messages = listOf(
+            UIMessage(
+                role = me.rerere.ai.core.MessageRole.USER,
+                parts = listOf(
+                    UIMessagePart.Text("Reply with OK only."),
+                    UIMessagePart.Image(CAPABILITY_PROBE_IMAGE_DATA_URI),
+                ),
+            )
+        ),
+        params = TextGenerationParams(
+            model = model,
+            maxTokens = 8,
+            thinkingBudget = 0,
+            customHeaders = model.customHeaders,
+            customBody = model.customBodies,
+        ),
+    )
+
+    return true
+}
+
+private fun List<Model>.findExactModel(modelId: String): Model? {
+    return firstOrNull { it.modelId == modelId }
+        ?: firstOrNull { it.modelId.equals(modelId, ignoreCase = true) }
+}
+
+private fun MessageChunk.primaryMessage() = choices.firstOrNull()?.message ?: choices.firstOrNull()?.delta
+
+private fun buildToolProbeCustomBodies(provider: ProviderSetting): List<CustomBody> {
+    return when (provider) {
+        is ProviderSetting.OpenAI -> listOf(
+            CustomBody(
+                key = "tool_choice",
+                value = JsonPrimitive("required"),
+            )
+        )
+
+        is ProviderSetting.Claude -> listOf(
+            CustomBody(
+                key = "tool_choice",
+                value = buildJsonObject {
+                    put("type", "any")
+                },
+            )
+        )
+
+        is ProviderSetting.Google -> listOf(
+            CustomBody(
+                key = "toolConfig",
+                value = buildJsonObject {
+                    put("functionCallingConfig", buildJsonObject {
+                        put("mode", "ANY")
+                    })
+                },
+            )
+        )
+
+        is ProviderSetting.ComfyUI -> emptyList()
+        is ProviderSetting.LiteRtLocal -> emptyList()
+
+        is ProviderSetting.DrawFreeAai -> emptyList()
+    }
+}
+
+@Composable
+private fun ModelCapabilityProbeButton(
+    enabled: Boolean,
+    isLoading: Boolean,
+    onClick: () -> Unit,
+) {
+    val haptics = com.grexlabs.ai.ui.hooks.rememberPremiumHaptics()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && !isLoading && isPressed) 0.85f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
+        label = "probeCapabilityScale",
+    )
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            onClick = {
+                haptics.perform(com.grexlabs.ai.ui.hooks.HapticPattern.Pop)
+                onClick()
+            },
+            enabled = enabled && !isLoading,
+            shape = com.grexlabs.ai.ui.theme.AppShapes.ButtonPill,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            interactionSource = interactionSource,
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NetworkCheck,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = stringResource(
+                        if (isLoading) {
+                            R.string.setting_provider_page_probe_capabilities_loading
+                        } else {
+                            R.string.setting_provider_page_probe_capabilities
+                        }
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+
+        if (isLoading) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    text = stringResource(R.string.setting_provider_page_probe_capabilities_progress),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelContextLimits(
+    model: Model,
+    onModelChange: (Model) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DebouncedTextField(
+            value = model.contextWindowTokens?.toString().orEmpty(),
+            onValueChange = { value ->
+                val manualLimit = value.toIntOrNull()?.takeIf { it > 0 }
+                onModelChange(
+                    model.copy(
+                        contextWindowTokens = manualLimit,
+                        maxInputTokens = null,
+                        maxOutputTokens = null,
+                        contextLimitSource = ContextLimitSource.MANUAL.takeIf { manualLimit != null },
+                    )
+                )
+            },
+            stateKey = "context_window_${model.id}",
+            label = stringResource(R.string.setting_provider_page_context_window),
+            placeholder = stringResource(R.string.setting_provider_page_optional_number),
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (Modality.IMAGE in model.inputModalities) {
+            DebouncedTextField(
+                value = model.maxImagesInContext?.toString().orEmpty(),
+                onValueChange = { value ->
+                    onModelChange(model.copy(maxImagesInContext = value.toIntOrNull()?.takeIf { it > 0 }))
+                },
+                stateKey = "max_context_images_${model.id}",
+                label = stringResource(R.string.setting_provider_page_max_context_images),
+                placeholder = stringResource(R.string.setting_provider_page_optional_number),
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+}
+
+@Composable
+private fun BackendModelToggle(
+    backend: Boolean,
+    onBackendChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                stringResource(R.string.setting_provider_page_backend_model),
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                stringResource(R.string.setting_provider_page_backend_model_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        HapticSwitch(
+            checked = backend,
+            onCheckedChange = onBackendChange
+        )
     }
 }
 
@@ -1117,20 +2598,86 @@ private fun ModelTypeSelector(
         stringResource(R.string.setting_provider_page_model_type),
         style = MaterialTheme.typography.titleSmall
     )
-    ConnectedChoiceButtons(
-        options = ModelType.entries,
-        selected = selectedType,
-        onSelect = onTypeSelected,
-    ) { type, selected ->
-        ConnectedChoiceLabel(
-            text = stringResource(
-                when (type) {
-                    ModelType.CHAT -> R.string.setting_provider_page_chat_model
-                    ModelType.EMBEDDING -> R.string.setting_provider_page_embedding_model
-                    ModelType.IMAGE -> R.string.setting_provider_page_image_model
-                }
-            ),
-            selected = selected,
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        ModelType.entries.forEachIndexed { index, type ->
+            SegmentedButton(
+                shape = SegmentedButtonDefaults.itemShape(index, ModelType.entries.size),
+                label = {
+                    Text(
+                        text = stringResource(
+                            when (type) {
+                                ModelType.CHAT -> R.string.setting_provider_page_chat_model
+                                ModelType.EMBEDDING -> R.string.setting_provider_page_embedding_model
+                                ModelType.IMAGE -> R.string.setting_provider_page_image_model
+                                ModelType.STT -> R.string.setting_provider_page_stt_model
+                            }
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 8.sp,
+                            maxFontSize = 14.sp,
+                            stepSize = 1.sp
+                        )
+                    )
+                },
+                selected = selectedType == type,
+                onClick = { onTypeSelected(type) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImageGenerationMethodSelector(
+    selectedMethod: ImageGenerationMethod?,
+    onMethodSelected: (ImageGenerationMethod) -> Unit,
+    supportsImageInput: Boolean = false,
+    onImageInputChanged: (Boolean) -> Unit = {}
+) {
+    Text(
+        stringResource(R.string.setting_provider_page_image_method),
+        style = MaterialTheme.typography.titleSmall
+    )
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        ImageGenerationMethod.entries.forEachIndexed { index, method ->
+            SegmentedButton(
+                shape = SegmentedButtonDefaults.itemShape(index, ImageGenerationMethod.entries.size),
+                label = {
+                    Text(
+                        text = stringResource(
+                            when (method) {
+                                ImageGenerationMethod.DIFFUSION -> R.string.setting_provider_page_image_method_diffusion
+                                ImageGenerationMethod.MULTIMODAL -> R.string.setting_provider_page_image_method_multimodal
+                            }
+                        )
+                    )
+                },
+                selected = selectedMethod == method,
+                onClick = { onMethodSelected(method) }
+            )
+        }
+    }
+
+    // Image input toggle (for image-to-image generation)
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            stringResource(R.string.setting_provider_page_image_input),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        HapticSwitch(
+            checked = supportsImageInput,
+            onCheckedChange = onImageInputChanged
         )
     }
 }
@@ -1144,50 +2691,71 @@ private fun ModelModalitySelector(
     onUpdateOutputModalities: (List<Modality>) -> Unit
 ) {
     if (model.type == ModelType.CHAT) {
+        val selectableInputModalities = Modality.entries.filter { it != Modality.AUDIO }
+        val selectableOutputModalities = Modality.entries.filter { it != Modality.AUDIO }
+
         Text(
             stringResource(R.string.setting_provider_page_input_modality),
             style = MaterialTheme.typography.titleSmall
         )
-        ConnectedMultiChoiceButtons(
-            options = Modality.entries,
-            selected = inputModalities,
-            onToggle = { modality, checked ->
-                onUpdateInputModalities(if (checked) inputModalities + modality else inputModalities - modality)
-            },
-        ) { modality, selected ->
-            ConnectedChoiceLabel(
-                text = stringResource(
-                    when (modality) {
-                        Modality.TEXT -> R.string.setting_provider_page_text
-                        Modality.IMAGE -> R.string.setting_provider_page_image
+        MultiChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            selectableInputModalities.forEachIndexed { index, modality ->
+                SegmentedButton(
+                    checked = modality in inputModalities,
+                    shape = SegmentedButtonDefaults.itemShape(index, selectableInputModalities.size),
+                    onCheckedChange = {
+                        if (it) {
+                            onUpdateInputModalities(inputModalities + modality)
+                        } else {
+                            onUpdateInputModalities(inputModalities - modality)
+                        }
                     }
-                ),
-                selected = selected,
-                icon = HugeIcons.Tick01,
-            )
+                ) {
+                    Text(
+                        text = stringResource(
+                            when (modality) {
+                                Modality.TEXT -> R.string.setting_provider_page_text
+                                Modality.IMAGE -> R.string.setting_provider_page_image
+                                Modality.AUDIO -> R.string.setting_provider_page_audio
+                            }
+                        )
+                    )
+                }
+            }
         }
 
         Text(
             stringResource(R.string.setting_provider_page_output_modality),
             style = MaterialTheme.typography.titleSmall
         )
-        ConnectedMultiChoiceButtons(
-            options = Modality.entries,
-            selected = outputModalities,
-            onToggle = { modality, checked ->
-                onUpdateOutputModalities(if (checked) outputModalities + modality else outputModalities - modality)
-            },
-        ) { modality, selected ->
-            ConnectedChoiceLabel(
-                text = stringResource(
-                    when (modality) {
-                        Modality.TEXT -> R.string.setting_provider_page_text
-                        Modality.IMAGE -> R.string.setting_provider_page_image
+        MultiChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            selectableOutputModalities.forEachIndexed { index, modality ->
+                SegmentedButton(
+                    checked = modality in outputModalities,
+                    shape = SegmentedButtonDefaults.itemShape(index, selectableOutputModalities.size),
+                    onCheckedChange = {
+                        if (it) {
+                            onUpdateOutputModalities(outputModalities + modality)
+                        } else {
+                            onUpdateOutputModalities(outputModalities - modality)
+                        }
                     }
-                ),
-                selected = selected,
-                icon = HugeIcons.Tick01,
-            )
+                ) {
+                    Text(
+                        text = stringResource(
+                            when (modality) {
+                                Modality.TEXT -> R.string.setting_provider_page_text
+                                Modality.IMAGE -> R.string.setting_provider_page_image
+                                Modality.AUDIO -> R.string.setting_provider_page_audio
+                            }
+                        )
+                    )
+                }
+            }
         }
     }
 }
@@ -1201,94 +2769,177 @@ fun ModalAbilitySelector(
         stringResource(R.string.setting_provider_page_abilities),
         style = MaterialTheme.typography.titleSmall
     )
-    ConnectedMultiChoiceButtons(
-        options = ModelAbility.entries,
-        selected = abilities,
-        onToggle = { ability, checked ->
-            onUpdateAbilities(if (checked) abilities + ability else abilities - ability)
-        },
-    ) { ability, selected ->
-        ConnectedChoiceLabel(
-            text = stringResource(
-                when (ability) {
-                    ModelAbility.TOOL -> R.string.setting_provider_page_tool
-                    ModelAbility.REASONING -> R.string.setting_provider_page_reasoning
+    MultiChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ModelAbility.entries.forEachIndexed { index, ability ->
+            SegmentedButton(
+                checked = ability in abilities,
+                shape = SegmentedButtonDefaults.itemShape(index, ModelAbility.entries.size),
+                onCheckedChange = {
+                    if (it) {
+                        onUpdateAbilities(abilities + ability)
+                    } else {
+                        onUpdateAbilities(abilities - ability)
+                    }
+                },
+                label = {
+                    Text(
+                        text = stringResource(
+                            when (ability) {
+                                ModelAbility.TOOL -> R.string.setting_provider_page_tool
+                                ModelAbility.REASONING -> R.string.setting_provider_page_reasoning
+                            }
+                        )
+                    )
                 }
-            ),
-            selected = selected,
-            icon = HugeIcons.Tick01,
-        )
+            )
+        }
     }
 }
 
-// 常见的上下文窗口大小，其余的走自定义输入
-private val ContextLengthPresets = listOf(128_000, 200_000, 1_000_000)
-
 @Composable
-private fun ModelContextLengthSelector(
-    contextLength: Int,
-    onUpdateContextLength: (Int) -> Unit
+private fun LocalLiteRtModelIdentitySheet(
+    model: Model,
+    onModelChange: (Model) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    parentProvider: ProviderSetting,
 ) {
-    var custom by remember { mutableStateOf(contextLength !in ContextLengthPresets) }
-    // 输入过程中允许为空，只有合法的正整数才写回模型
-    var customText by remember { mutableStateOf(contextLength.toString()) }
-
-    Text(
-        stringResource(R.string.setting_provider_page_context_length),
-        style = MaterialTheme.typography.titleSmall
-    )
-    // null 表示自定义
-    ConnectedChoiceButtons(
-        options = ContextLengthPresets + null,
-        selected = if (custom) null else contextLength,
-        onSelect = { preset ->
-            custom = preset == null
-            if (preset != null) {
-                customText = preset.toString()
-                onUpdateContextLength(preset)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val extension = iconFileExtension(context, uri)
+            val copiedUri = withContext(Dispatchers.IO) {
+                ImageUtils.copyImageToInternalStorage(
+                    context = context,
+                    sourceUri = uri,
+                    fileName = "model_icon_${model.id}.$extension",
+                )
             }
-        },
-    ) { preset, selected ->
-        ConnectedChoiceLabel(
-            text = preset?.formatNumber() ?: stringResource(R.string.setting_provider_page_context_length_custom),
-            selected = selected,
-        )
+            copiedUri?.let { iconUri ->
+                onModelChange(model.copy(customIconUri = iconUri.toString()))
+            }
+        }
     }
-    AnimatedVisibility(visible = custom) {
-        OutlinedTextField(
-            value = customText,
-            onValueChange = { value ->
-                customText = value.filter { it.isDigit() }
-                customText.toIntOrNull()?.takeIf { it > 0 }?.let(onUpdateContextLength)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            suffix = { Text("tokens") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            isError = (customText.toIntOrNull() ?: 0) <= 0,
-        )
+
+    ModalBottomSheet(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = null,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            sheetState.hide()
+                            onDismiss()
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart),
+                ) {
+                    Icon(Icons.Rounded.Close, null)
+                }
+                Text(
+                    text = stringResource(R.string.local_llm_edit_identity_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CustomIconSelector(
+                    customIconUri = model.customIconUri,
+                    onPickFile = {
+                        imagePickerLauncher.launch(arrayOf("image/*", "image/svg+xml"))
+                    },
+                    onPickLobeHubIcon = { slug ->
+                        onModelChange(model.copy(customIconUri = lobeHubIconUri(slug)))
+                    },
+                    onReset = {
+                        onModelChange(model.copy(customIconUri = null))
+                    },
+                ) { iconModifier ->
+                    ModelIcon(
+                        model = model,
+                        provider = parentProvider,
+                        modifier = iconModifier,
+                    )
+                }
+                OutlinedTextField(
+                    value = model.displayName,
+                    onValueChange = { onModelChange(model.copy(displayName = it)) },
+                    label = { Text(stringResource(R.string.setting_provider_page_model_display_name)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Button(
+                    onClick = onConfirm,
+                    enabled = model.displayName.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.confirm))
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun ModelCard(
     model: Model,
-    modifier: Modifier = Modifier,
+    position: ItemPosition,
+    canDelete: Boolean,
+    neighborOffset: Float,
+    onDragProgress: (Float, Boolean) -> Unit,
+    onDragEnd: () -> Unit,
     onDelete: () -> Unit,
     onEdit: (Model) -> Unit,
-    parentProvider: ProviderSetting
+    parentProvider: ProviderSetting,
+    dragHandle: @Composable () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val dialogState = useEditState<Model> {
-        onEdit(it.copy(displayName = it.displayName.trim()))
+        onEdit(it)
     }
     val scope = rememberCoroutineScope()
-    var showDeleteDialog by remember { mutableStateOf(false) }
 
 
     if (dialogState.isEditing) {
         dialogState.currentState?.let { editingModel ->
-            val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
                 onDismissRequest = {
                     dialogState.dismiss()
                 },
@@ -1316,7 +2967,7 @@ private fun ModelCard(
                             },
                             modifier = Modifier.align(Alignment.CenterStart)
                         ) {
-                            Icon(HugeIcons.Cancel01, null)
+                            Icon(Icons.Rounded.Close, null)
                         }
                         Text(
                             text = stringResource(R.string.setting_provider_page_edit_model),
@@ -1342,10 +2993,11 @@ private fun ModelCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        TextButton(
+                        OutlinedButton(
                             onClick = {
                                 dialogState.dismiss()
                             },
+                            modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.cancel))
                         }
@@ -1355,6 +3007,7 @@ private fun ModelCard(
                                     dialogState.confirm()
                                 }
                             },
+                            modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.confirm))
                         }
@@ -1364,38 +3017,45 @@ private fun ModelCard(
         }
     }
 
-    Card(
-        onClick = { dialogState.open(model.copy()) },
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = CustomColors.listItemColors.containerColor
-        ),
-    ) {
+    PhysicsSwipeToDelete(
+        position = position,
+        deleteEnabled = canDelete,
+        neighborOffset = neighborOffset,
+        onDragProgress = onDragProgress,
+        onDragEnd = onDragEnd,
+        onDelete = onDelete,
+        modifier = modifier.fillMaxWidth()
+    ) { _ ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                .clip(RoundedCornerShape(0.dp))
+                .background(
+                    color = if (com.grexlabs.ai.ui.theme.LocalDarkMode.current) 
+                        MaterialTheme.colorScheme.surfaceContainerLow 
+                    else 
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                )
+                .clickable {
+                    dialogState.open(model.copy())
+                }
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = MaterialTheme.shapes.small,
-            ) {
-                AutoAIIcon(
-                    name = model.modelId,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
+            ModelIcon(
+                model = model,
+                provider = parentProvider,
+                modifier = Modifier.size(32.dp),
+            )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = model.displayName,
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    maxLines = 2,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 FlowRow(
@@ -1405,7 +3065,7 @@ private fun ModelCard(
                     if (model.providerOverwrite != null) {
                         Tag(type = TagType.INFO) {
                             Text(
-                                model.providerOverwrite?.javaClass?.simpleName ?: model.providerOverwrite?.name
+                                model.providerOverwrite?.let { it::class.simpleName } ?: model.providerOverwrite?.name
                                 ?: "ProviderOverwrite"
                             )
                         }
@@ -1415,32 +3075,8 @@ private fun ModelCard(
                     ModelAbilityTag(model = model)
                 }
             }
-
-            ItemActionMenu(
-                actions = listOf(
-                    ItemAction(
-                        text = stringResource(R.string.delete),
-                        icon = HugeIcons.Delete01,
-                        destructive = true,
-                        onClick = { showDeleteDialog = true },
-                    ),
-                )
-            )
+            dragHandle()
         }
-    }
-
-    RikkaConfirmDialog(
-        show = showDeleteDialog,
-        title = stringResource(R.string.confirm_delete),
-        confirmText = stringResource(R.string.delete),
-        dismissText = stringResource(R.string.cancel),
-        onConfirm = {
-            showDeleteDialog = false
-            onDelete()
-        },
-        onDismiss = { showDeleteDialog = false },
-    ) {
-        Text(stringResource(R.string.common_delete_confirm_message, model.displayName))
     }
 }
 
@@ -1453,7 +3089,7 @@ private fun BuiltInToolsSettings(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 16.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
@@ -1475,29 +3111,50 @@ private fun BuiltInToolsSettings(
             BuiltInTools.UrlContext to Pair(
                 stringResource(R.string.setting_page_built_in_tools_url_context),
                 stringResource(R.string.setting_page_built_in_tools_url_context_desc)
-            ),
-            BuiltInTools.ImageGeneration to Pair(
-                stringResource(R.string.setting_page_built_in_tools_image_generation),
-                stringResource(R.string.setting_page_built_in_tools_image_generation_desc)
             )
         )
 
-        // 弹窗底色和 CardGroup 默认的底色太接近，换一个深一档的
-        val itemColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-        CardGroup {
-            availableTools.fastForEach { (tool, info) ->
-                val (title, description) = info
-                val checked = tool in tools
-                val toggle = { enabled: Boolean ->
-                    onUpdateTools(if (enabled) tools + tool else tools - tool)
-                }
-                item(
-                    onClick = { toggle(!checked) },
-                    colors = itemColors,
-                    supportingContent = { Text(description) },
-                    trailingContent = { Switch(checked = checked, onCheckedChange = toggle) },
-                    headlineContent = { Text(title) },
+        availableTools.forEach { (tool, info) ->
+            val (title, description) = info
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = if (com.grexlabs.ai.ui.theme.LocalDarkMode.current) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHigh
                 )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    HapticSwitch(
+                        checked = tool in tools,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                onUpdateTools(tools + tool)
+                            } else {
+                                onUpdateTools(tools - tool)
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -1527,23 +3184,22 @@ private fun ProviderOverrideSettings(
         )
 
         if (providerOverride != null) {
-            Surface(
+            OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = com.grexlabs.ai.ui.theme.AppShapes.CardLarge,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AutoAIIcon(
-                            providerOverride.name,
+                        ProviderIcon(
+                            provider = providerOverride,
                             modifier = Modifier.size(24.dp)
                         )
                         Text(
@@ -1557,14 +3213,20 @@ private fun ProviderOverrideSettings(
                                 showProviderConfig = true
                             }
                         ) {
-                            Icon(HugeIcons.Tools, contentDescription = "Edit override")
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.a11y_edit_provider_override)
+                            )
                         }
                         IconButton(
                             onClick = {
                                 onUpdateProviderOverride(null)
                             }
                         ) {
-                            Icon(HugeIcons.Cancel01, contentDescription = "Remove override")
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.a11y_remove_provider_override)
+                            )
                         }
                     }
                 }
@@ -1576,13 +3238,12 @@ private fun ProviderOverrideSettings(
                         id = Uuid.random(),
                         builtIn = false,
                         models = emptyList(), // 这里必须设置为空，不然会导致循环依赖JSON
-                        description = {},
                     )
                     showProviderConfig = true
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(HugeIcons.Add01, contentDescription = null)
+                Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(stringResource(R.string.setting_provider_page_add_provider_override))
             }
@@ -1591,13 +3252,12 @@ private fun ProviderOverrideSettings(
         // Provider configuration modal
         if (showProviderConfig && editingProvider != null) {
             ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
                 onDismissRequest = {
                     showProviderConfig = false
                     editingProvider = null
                 },
-                sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-                // 和服务商详情页同一个底色，里面的分段表单才分得开
-                containerColor = CustomColors.topBarColors.containerColor,
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 var internalProvider by remember(editingProvider) { mutableStateOf(editingProvider!!) }
 
@@ -1621,7 +3281,6 @@ private fun ProviderOverrideSettings(
                     ) {
                         ProviderConfigure(
                             provider = internalProvider,
-                            allowTypeSwitch = true,
                             onEdit = { internalProvider = it }
                         )
                     }
@@ -1638,9 +3297,9 @@ private fun ProviderOverrideSettings(
                         ) {
                             Text(stringResource(R.string.cancel))
                         }
-                        Button(
+                        TextButton(
                             onClick = {
-                                onUpdateProviderOverride(internalProvider.copyProvider(name = internalProvider.name.trim()))
+                                onUpdateProviderOverride(internalProvider)
                                 showProviderConfig = false
                                 editingProvider = null
                             },
@@ -1651,5 +3310,42 @@ private fun ProviderOverrideSettings(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ModelSttOptionsForm(
+    sttOptions: me.rerere.ai.provider.SttOptions?,
+    onUpdate: (me.rerere.ai.provider.SttOptions) -> Unit
+) {
+    val options = sttOptions ?: me.rerere.ai.provider.SttOptions()
+    Column(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        OutlinedTextField(
+            value = options.language,
+            onValueChange = { onUpdate(options.copy(language = it)) },
+            label = { Text(stringResource(R.string.setting_provider_page_stt_language)) },
+            supportingText = { Text(stringResource(R.string.setting_provider_page_stt_language_desc)) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+        OutlinedTextField(
+            value = options.prompt,
+            onValueChange = { onUpdate(options.copy(prompt = it)) },
+            label = { Text(stringResource(R.string.setting_provider_page_stt_prompt)) },
+            supportingText = { Text(stringResource(R.string.setting_provider_page_stt_prompt_desc)) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+        OutlinedTextField(
+            value = options.responseFormat,
+            onValueChange = { onUpdate(options.copy(responseFormat = it)) },
+            label = { Text(stringResource(R.string.setting_provider_page_stt_response_format)) },
+            supportingText = { Text(stringResource(R.string.setting_provider_page_stt_response_format_desc)) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
     }
 }

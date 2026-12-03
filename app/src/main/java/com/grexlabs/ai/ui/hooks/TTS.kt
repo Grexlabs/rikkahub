@@ -16,12 +16,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import me.rerere.tts.model.PlaybackState
 import com.grexlabs.ai.data.datastore.SettingsStore
-import com.grexlabs.ai.data.datastore.getSelectedTTSProvider
+import com.grexlabs.ai.data.datastore.getEffectiveTTSProvider
 import com.grexlabs.ai.utils.stripMarkdown
 import me.rerere.tts.model.TTSResponse
-import me.rerere.tts.provider.TTSManager
 import me.rerere.tts.provider.TTSProviderSetting
+import me.rerere.tts.provider.android.TTSManager
 import me.rerere.tts.controller.TtsController
+import me.rerere.tts.controller.AudioPlayer
 import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -47,13 +48,8 @@ fun rememberCustomTtsState(): CustomTtsState {
     }
 
     // Update the provider when settings change
-    DisposableEffect(
-        settings.selectedTTSProviderId,
-        settings.ttsProviders,
-        settings.defaultTTSPlaybackSpeed,
-    ) {
-        ttsState.updateProvider(settings.getSelectedTTSProvider())
-        ttsState.setSpeed(settings.defaultTTSPlaybackSpeed)
+    DisposableEffect(settings.selectedTTSVoiceId, settings.selectedTTSProviderId, settings.ttsProviders) {
+        ttsState.updateProvider(settings.getEffectiveTTSProvider())
         onDispose { }
     }
 
@@ -93,7 +89,7 @@ interface CustomTtsState {
      * Speaks the given text using the selected TTS provider.
      * Long texts will be automatically chunked and queued.
      */
-    fun speak(text: String, flushCalled: Boolean = true)
+    fun speak(text: String, flushCalled: Boolean = true, overrideSetting: TTSProviderSetting? = null)
 
     /** Stops the current speech and clears the queue. */
     fun stop()
@@ -126,7 +122,7 @@ private class CustomTtsStateImpl(
 ) : CustomTtsState, KoinComponent {
 
     private val ttsManager by inject<TTSManager>()
-    private val controller by lazy { me.rerere.tts.controller.TtsController(context, ttsManager) }
+    private val controller by lazy { TtsController(ttsManager, AudioPlayer(context)) }
 
     private val scope = CoroutineScope(Dispatchers.Main)
     private var currentJob: Job? = null
@@ -142,9 +138,62 @@ private class CustomTtsStateImpl(
         controller.setProvider(provider)
     }
 
-    override fun speak(text: String, flushCalled: Boolean) {
-        val processed = text.stripMarkdown()
-        controller.speak(processed, flushCalled)
+    override fun speak(text: String, flushCalled: Boolean, overrideSetting: TTSProviderSetting?) {
+        // Apply TTS filters FIRST (before markdown stripping), so patterns like * can match
+        val filtered = applyTtsTextFilters(text)
+        val processed = filtered.stripMarkdown()
+        
+        if (processed.isBlank()) {
+            Log.d(TAG, "Text fully filtered, nothing to speak")
+            return
+        }
+        
+        if (overrideSetting != null) {
+            controller.speakWithProvider(processed, overrideSetting, flushCalled)
+        } else {
+            controller.speak(processed, flushCalled)
+        }
+    }
+    
+    /**
+     * Apply TTS text filter rules to the text.
+     * - SKIP rules: Remove text matching the pattern
+     * - ONLY_READ rules: Extract only text matching the pattern
+     */
+    private fun applyTtsTextFilters(text: String): String {
+        val settings = settingsStore.settingsFlow.value
+        val rules = settings.displaySetting.ttsTextFilterRules.filter { it.enabled }
+        
+        if (rules.isEmpty()) return text
+        
+        var result = text
+        
+        // Check for ONLY_READ rules first (they take precedence)
+        val onlyReadRules = rules.filter { it.mode == com.grexlabs.ai.data.datastore.TtsFilterMode.ONLY_READ }
+        if (onlyReadRules.isNotEmpty()) {
+            // Extract only matched content from ONLY_READ rules
+            val extracted = StringBuilder()
+            for (rule in onlyReadRules) {
+                val pattern = Regex.escape(rule.pattern)
+                val regex = Regex("$pattern(.+?)$pattern")
+                val matches = regex.findAll(result)
+                for (match in matches) {
+                    if (extracted.isNotEmpty()) extracted.append(" ")
+                    extracted.append(match.groupValues[1])
+                }
+            }
+            result = extracted.toString()
+        }
+        
+        // Apply SKIP rules
+        val skipRules = rules.filter { it.mode == com.grexlabs.ai.data.datastore.TtsFilterMode.SKIP }
+        for (rule in skipRules) {
+            val pattern = Regex.escape(rule.pattern)
+            val regex = Regex("$pattern.+?$pattern")
+            result = result.replace(regex, "")
+        }
+        
+        return result.trim()
     }
 
     override fun stop() {

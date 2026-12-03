@@ -1,32 +1,57 @@
 package com.grexlabs.ai.ui.pages.chat
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -36,304 +61,442 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalScrollCaptureInProgress
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import kotlin.math.roundToInt
-import kotlin.uuid.Uuid
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.util.fastCoerceAtLeast
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowUp
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Code
-import me.rerere.hugeicons.stroke.Idea
-import me.rerere.hugeicons.stroke.Image01
-import me.rerere.hugeicons.stroke.PencilEdit01
+import com.grexlabs.ai.R
+import com.grexlabs.ai.Screen
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.getAssistantById
+import com.grexlabs.ai.data.datastore.getEffectiveDisplaySetting
 import com.grexlabs.ai.data.model.Conversation
-import com.grexlabs.ai.data.model.MessageNode
-import com.grexlabs.ai.data.model.withConversation
-import com.grexlabs.ai.service.ChatError
-import com.grexlabs.ai.ui.components.message.ChatMessage
-import com.grexlabs.ai.ui.components.ui.ErrorCardsDisplay
-import com.grexlabs.ai.ui.components.ui.GrexLogoLoader
-import com.grexlabs.ai.ui.components.ui.Greeting
+import me.rerere.ai.ui.MessageNode
+import com.grexlabs.ai.data.model.Assistant
+import com.grexlabs.ai.ui.components.chat.ChatMessageTurn
+import com.grexlabs.ai.ui.components.chat.MessageTurnGroup
+import com.grexlabs.ai.ui.components.chat.groupIntoTurns
+import com.grexlabs.ai.ui.components.ui.ListSelectableItem
+import com.grexlabs.ai.ui.hooks.HapticPattern
 import com.grexlabs.ai.ui.hooks.ImeLazyListAutoScroller
-import com.grexlabs.ai.ui.theme.ChatFontProvider
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
 import com.grexlabs.ai.utils.plus
-import me.rerere.ui.components.ListSelectableItem
+import kotlin.uuid.Uuid
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.Locale
+import me.rerere.ai.ui.UIMessagePart
+import com.grexlabs.ai.ui.context.LocalNavController
+import com.grexlabs.ai.utils.BidiDirection
+import com.grexlabs.ai.utils.appLocale
+import com.grexlabs.ai.utils.openUrl
+import com.grexlabs.ai.utils.resolveBidiDirection
+import com.grexlabs.ai.utils.navigateToChatPage
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextDirection
+import com.grexlabs.ai.ui.modifier.blurredContainerColor
+import com.grexlabs.ai.ui.modifier.lastChatBlurEffect
+import com.grexlabs.ai.ui.modifier.lastChatBlurSource
 
 private const val TAG = "ChatList"
-private const val LoadingIndicatorKey = "LoadingIndicator"
 private const val ScrollBottomKey = "ScrollBottomKey"
+private const val AssistantInitialTurnKey = "assistant_initial"
+private const val AssistantResponseTurnKey = "assistant_response"
+
+/**
+ * Computes a cheap structural fingerprint of a [MessageNode] list that deliberately avoids
+ * calling equals() on any [kotlinx.serialization.json.JsonElement] fields (which performs a
+ * full deep structural comparison and is the source of scroll-stutter in tool-heavy chats).
+ *
+ * Only primitive/identity fields are mixed in: node IDs, selectIndex, message IDs, part count,
+ * and the *length* of string payloads (never their content, which may embed large JSON).
+ */
+private fun List<MessageNode>.messageNodesSignature(): Long {
+    var hash = -3750763034362895579L
+    for (node in this) {
+        hash = (hash xor node.id.hashCode().toLong()) * 1099511628211L
+        hash = (hash xor node.selectIndex.toLong()) * 1099511628211L
+        hash = (hash xor node.messages.size.toLong()) * 1099511628211L
+        for (msg in node.messages) {
+            hash = (hash xor msg.id.hashCode().toLong()) * 1099511628211L
+            hash = (hash xor msg.parts.size.toLong()) * 1099511628211L
+            hash = (hash xor msg.annotations.size.toLong()) * 1099511628211L
+            for (part in msg.parts) {
+                hash = when (part) {
+                    is me.rerere.ai.ui.UIMessagePart.Text ->
+                        (hash xor 1L xor part.text.length.toLong()) * 1099511628211L
+                    is me.rerere.ai.ui.UIMessagePart.ToolCall ->
+                        (hash xor 2L xor part.toolCallId.hashCode().toLong()
+                            xor part.arguments.length.toLong()) * 1099511628211L
+                    is me.rerere.ai.ui.UIMessagePart.ToolResult ->
+                        // Use toolCallId + toolName only; never compare content/arguments JsonElement.
+                        (hash xor 3L xor part.toolCallId.hashCode().toLong()
+                            xor part.toolName.hashCode().toLong()) * 1099511628211L
+                    is me.rerere.ai.ui.UIMessagePart.Reasoning ->
+                        (hash xor 4L xor part.reasoning.length.toLong()) * 1099511628211L
+                    else ->
+                        (hash xor part::class.hashCode().toLong()) * 1099511628211L
+                }
+            }
+        }
+    }
+    return hash
+}
+
+internal fun chatListTurnKey(
+    group: MessageTurnGroup,
+    index: Int,
+    previousGroup: MessageTurnGroup? = null,
+    isPendingAssistantTurn: Boolean,
+): String {
+    val previousUserId = previousGroup
+        ?.takeIf { it.role == me.rerere.ai.core.MessageRole.USER }
+        ?.lastNode
+        ?.id
+
+    return when {
+        isPendingAssistantTurn && previousUserId != null -> "$AssistantResponseTurnKey:$previousUserId"
+        isPendingAssistantTurn -> "$AssistantInitialTurnKey:$index"
+        group.role == me.rerere.ai.core.MessageRole.ASSISTANT && previousUserId != null -> {
+            "$AssistantResponseTurnKey:$previousUserId"
+        }
+        group.role == me.rerere.ai.core.MessageRole.ASSISTANT && previousGroup == null -> {
+            "$AssistantInitialTurnKey:$index"
+        }
+        else -> "turn:${group.firstNode.id}:$index"
+    }
+}
+
+private fun buildChatStreamingFollowSignature(
+    conversation: Conversation,
+    loading: Boolean
+): String {
+    if (!loading) return "idle:${conversation.messageNodes.size}"
+    val latestAssistant = conversation.messageNodes
+        .asReversed()
+        .asSequence()
+        .map { it.currentMessage }
+        .firstOrNull { it.role == me.rerere.ai.core.MessageRole.ASSISTANT }
+    val textLength = latestAssistant
+        ?.parts
+        ?.filterIsInstance<UIMessagePart.Text>()
+        ?.sumOf { it.text.length }
+        ?: 0
+    val activityLength = latestAssistant
+        ?.parts
+        ?.sumOf { part ->
+            when (part) {
+                is UIMessagePart.Text -> part.text.length
+                is UIMessagePart.Reasoning -> part.reasoning.length
+                is UIMessagePart.ToolCall -> part.arguments.length
+                else -> 0
+            }
+        }
+        ?: 0
+    return "${conversation.messageNodes.size}:$textLength:$activityLength"
+}
+
+internal fun isChatListAtStreamingBottom(
+    visibleItems: List<LazyListItemInfo>,
+    canScrollForward: Boolean,
+): Boolean {
+    return visibleItems.isNotEmpty() && !canScrollForward
+}
+
+private fun BidiDirection.toLayoutDirection(): LayoutDirection {
+    return if (this == BidiDirection.Rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+}
+
+private fun BidiDirection.toComposeTextDirection(): TextDirection {
+    return if (this == BidiDirection.Rtl) TextDirection.ContentOrRtl else TextDirection.ContentOrLtr
+}
+
+private fun resolveSnippetDirection(text: String, locale: Locale): BidiDirection {
+    return resolveBidiDirection(text = text, fallbackLocale = locale)
+}
 
 @Composable
 fun ChatList(
     innerPadding: PaddingValues,
     conversation: Conversation,
     state: LazyListState,
-    previewListState: LazyListState,
-    selectionState: ChatSelectionState,
-    scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
-    compressing: Boolean = false,
-    processingStatus: String? = null,
     previewMode: Boolean,
-    onPreviewModeChange: (Boolean) -> Unit,
     settings: Settings,
-    hazeState: HazeState,
-    errors: List<ChatError> = emptyList(),
-    onDismissError: (Uuid) -> Unit = {},
-    onClearAllErrors: () -> Unit = {},
+    contentMaxWidth: Dp = Dp.Unspecified,
+    recentlyRestoredNodeIds: Set<Uuid> = emptySet(),
+    initialSearchQuery: String? = null,
+    searchQuery: String = initialSearchQuery.orEmpty(),
+    onSearchQueryChange: (String) -> Unit = {},
+    shareSelecting: Boolean = false,
+    selectedShareItems: Set<Uuid> = emptySet(),
+    onSelectedShareItemsChange: (Set<Uuid>) -> Unit = {},
     onRegenerate: (UIMessage) -> Unit = {},
     onEdit: (UIMessage) -> Unit = {},
     onForkMessage: (UIMessage) -> Unit = {},
     onDelete: (UIMessage) -> Unit = {},
     onUpdateMessage: (MessageNode) -> Unit = {},
-    onClickSuggestion: (String) -> Unit = {},
-    onTranslate: ((UIMessage, java.util.Locale) -> Unit)? = null,
-    onClearTranslation: (UIMessage) -> Unit = {},
     onJumpToMessage: (Int) -> Unit = {},
-    onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
-    onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
-    onToggleFavorite: ((MessageNode) -> Unit)? = null,
-    onConversationSystemPromptChange: ((String?) -> Unit)? = null,
 ) {
-    val previewProgress = rememberPreviewSwipeProgress(previewMode)
-    val scope = rememberCoroutineScope()
-    val currentPreviewMode by rememberUpdatedState(previewMode)
-    val currentOnPreviewModeChange by rememberUpdatedState(onPreviewModeChange)
-    val currentConversation by rememberUpdatedState(conversation)
-    val layoutDirection = LocalLayoutDirection.current
-    val layoutDirectionSign = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
-    // 概览页只在露出来的时候组合，平时不占资源
-    val showPreview by remember { derivedStateOf { previewProgress.value > 0f } }
-    val showNormal by remember { derivedStateOf { previewProgress.value < 1f } }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clipToBounds()
-            .previewSwipeGesture(
-                progress = previewProgress,
-                scope = scope,
-                layoutDirection = layoutDirection,
-                canEnterPreview = { currentConversation.messageNodes.isNotEmpty() },
-                isPreviewMode = { currentPreviewMode },
-                onPreviewModeChange = { currentOnPreviewModeChange(it) },
-            ),
-    ) {
-        // 两页像翻页一样整体平移：聊天页向左滑出，概览页从右侧跟进
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = previewProgress.value
-                    translationX = -p * size.width * layoutDirectionSign
-                    alpha = if (showNormal) 1f - p * 0.4f else 0f
-                },
-        ) {
-            ChatListNormal(
-                innerPadding = innerPadding,
-                conversation = conversation,
-                state = state,
-                scrollAnchor = scrollAnchor,
-                loading = loading,
-                compressing = compressing,
-                processingStatus = processingStatus,
-                settings = settings,
-                hazeState = hazeState,
-                errors = errors,
-                onDismissError = onDismissError,
-                onClearAllErrors = onClearAllErrors,
-                onRegenerate = onRegenerate,
-                onEdit = onEdit,
-                onForkMessage = onForkMessage,
-                onDelete = onDelete,
-                onUpdateMessage = onUpdateMessage,
-                onClickSuggestion = onClickSuggestion,
-                onTranslate = onTranslate,
-                onClearTranslation = onClearTranslation,
-                onToolApproval = onToolApproval,
-                onToolAnswer = onToolAnswer,
-                onToggleFavorite = onToggleFavorite,
-                onConversationSystemPromptChange = onConversationSystemPromptChange,
-                selectionState = selectionState,
-            )
-        }
-
-        if (showPreview) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = previewProgress.value
-                        translationX = (1f - p) * size.width * layoutDirectionSign
-                        alpha = 0.4f + p * 0.6f
-                    },
-            ) {
+    SharedTransitionLayout {
+        AnimatedContent(
+            targetState = previewMode,
+            label = "ChatListMode",
+            transitionSpec = {
+                (fadeIn() + scaleIn(initialScale = 0.8f) togetherWith fadeOut() + scaleOut(targetScale = 0.8f))
+            }
+        ) { target ->
+            if (target) {
                 ChatListPreview(
                     innerPadding = innerPadding,
                     conversation = conversation,
-                    chatListState = state,
-                    listState = previewListState,
                     settings = settings,
-                    hazeState = hazeState,
+                    contentMaxWidth = contentMaxWidth,
                     onJumpToMessage = onJumpToMessage,
+                    animatedVisibilityScope = this@AnimatedContent,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = onSearchQueryChange,
+                )
+            } else {
+                ChatListNormal(
+                    innerPadding = innerPadding,
+                    conversation = conversation,
+                    state = state,
+                    loading = loading,
+                    settings = settings,
+                    contentMaxWidth = contentMaxWidth,
+                    recentlyRestoredNodeIds = recentlyRestoredNodeIds,
+                    selecting = shareSelecting,
+                    selectedItems = selectedShareItems,
+                    onSelectedItemsChange = onSelectedShareItemsChange,
+                    onRegenerate = onRegenerate,
+                    onEdit = onEdit,
+                    onForkMessage = onForkMessage,
+                    onDelete = onDelete,
+                    onUpdateMessage = onUpdateMessage,
+                    animatedVisibilityScope = this@AnimatedContent,
                 )
             }
         }
     }
 }
 
-// 顶部渐隐：消息滚到标题栏下面时逐渐透明，从状态栏一直淡出到标题栏下沿之外，保证标题可读。
-// 让内容自己变透明而不是盖一层背景色，背景图和动态渐变背景才不会被盖住。
-internal fun Modifier.topFadingEdge(height: Dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithCache {
-        val fadeHeight = height.toPx()
-        val brush = Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.6f to Color.Black.copy(alpha = 0.15f),
-            1f to Color.Black,
-            startY = 0f,
-            endY = fadeHeight,
-        )
-        onDrawWithContent {
-            drawContent()
-            drawRect(brush, size = Size(size.width, fadeHeight), blendMode = BlendMode.DstIn)
-        }
-    }
-
 @Composable
-private fun ChatListNormal(
+private fun SharedTransitionScope.ChatListNormal(
     innerPadding: PaddingValues,
     conversation: Conversation,
     state: LazyListState,
-    scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
-    compressing: Boolean,
-    processingStatus: String? = null,
     settings: Settings,
-    hazeState: HazeState,
-    errors: List<ChatError>,
-    onDismissError: (Uuid) -> Unit,
-    onClearAllErrors: () -> Unit,
+    contentMaxWidth: Dp,
+    recentlyRestoredNodeIds: Set<Uuid> = emptySet(),
+    selecting: Boolean,
+    selectedItems: Set<Uuid>,
+    onSelectedItemsChange: (Set<Uuid>) -> Unit,
     onRegenerate: (UIMessage) -> Unit,
     onEdit: (UIMessage) -> Unit,
     onForkMessage: (UIMessage) -> Unit,
     onDelete: (UIMessage) -> Unit,
     onUpdateMessage: (MessageNode) -> Unit,
-    onClickSuggestion: (String) -> Unit,
-    onTranslate: ((UIMessage, java.util.Locale) -> Unit)?,
-    onClearTranslation: (UIMessage) -> Unit,
-    onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
-    onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
-    onToggleFavorite: ((MessageNode) -> Unit)? = null,
-    onConversationSystemPromptChange: ((String?) -> Unit)? = null,
-    selectionState: ChatSelectionState,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
     var isRecentScroll by remember { mutableStateOf(false) }
+    var followStreamingBottom by remember { mutableStateOf(true) }
+    var forceBottomAttachPending by remember(conversation.id) { mutableStateOf(false) }
     val conversationUpdated by rememberUpdatedState(conversation)
-    val density = LocalDensity.current
-    val activity = LocalContext.current as? com.grexlabs.ai.RouteActivity
+    val context = LocalContext.current
+    val navController = LocalNavController.current
 
-    DisposableEffect(Unit) {
-        val listener: (Boolean) -> Boolean = { isVolumeUp ->
-            if (settings.displaySetting.enableVolumeKeyScroll) {
-                // 列表视口包含标题栏和输入区遮住的部分，翻页时只按可见区域计算
-                val coveredPx = with(density) {
-                    (innerPadding.calculateTopPadding() + 32.dp + innerPadding.calculateBottomPadding()).toPx()
-                }
-                val scrollAmount = (state.layoutInfo.viewportSize.height - coveredPx) *
-                    settings.displaySetting.volumeKeyScrollRatio
-                scope.launch { state.scrollBy(if (isVolumeUp) -scrollAmount else scrollAmount) }
-                true
-            } else false
-        }
-        activity?.volumeKeyListeners?.add(listener)
-        onDispose {
-            activity?.volumeKeyListeners?.remove(listener)
+    var scrollJob: Job? by remember { mutableStateOf(null) }
+    var hasPendingStreamingSnap by remember { mutableStateOf(false) }
+
+    suspend fun snapToStreamingBottom() {
+        val totalCount = state.layoutInfo.totalItemsCount
+        if (totalCount <= 0) return
+        val targetIndex = totalCount - 1
+        try {
+            state.scrollToItem(targetIndex)
+        } catch (_: Exception) {
+            // The lazy list can be between measure passes while a streaming turn morphs.
         }
     }
 
-    fun List<LazyListItemInfo>.isAtBottom(): Boolean {
-        val lastItem = lastOrNull() ?: return false
-        val inputBarHeight = with(density) { innerPadding.calculateBottomPadding().toPx() }
-        val lastPos = lastItem.offset + lastItem.size
-        val inputPos = (state.layoutInfo.viewportEndOffset - inputBarHeight.roundToInt())
-        // println("lastPos = $lastPos, inputPos = $inputPos  | ${lastPos <= inputPos - 8}")
-        return lastPos <= inputPos - 8
+    fun requestSnapToStreamingBottom() {
+        if (scrollJob?.isActive == true) {
+            hasPendingStreamingSnap = true
+            return
+        }
+        scrollJob = scope.launch {
+            do {
+                hasPendingStreamingSnap = false
+                snapToStreamingBottom()
+                delay(64)
+            } while (hasPendingStreamingSnap)
+        }
+    }
+
+    val currentConversationState = rememberUpdatedState(conversation)
+    val onCitationClick = remember {
+        { citationId: String ->
+            run findCitation@{
+                currentConversationState.value.currentMessages.forEach { message ->
+                    message.parts.forEach { part ->
+                        if (part is UIMessagePart.ToolResult && part.toolName == "search_web") {
+                            val items = part.content.jsonObject["items"]?.jsonArray ?: return@forEach
+                            items.forEach { item ->
+                                val id = item.jsonObject["id"]?.jsonPrimitive?.content ?: return@forEach
+                                val url = item.jsonObject["url"]?.jsonPrimitive?.content ?: return@forEach
+                                if (citationId == id) {
+                                    context.openUrl(url)
+                                    return@findCitation
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Unit
+        }
+    }
+    val generationHaptics = rememberPremiumHaptics(
+        enabled = settings.displaySetting.enableMessageGenerationHapticEffect
+    )
+
+    LaunchedEffect(conversation.id, settings.displaySetting.enableMessageGenerationHapticEffect) {
+        var previousLength = 0
+        snapshotFlow {
+            if (!loadingState) {
+                0
+            } else {
+                conversationUpdated.messageNodes
+                    .asReversed()
+                    .asSequence()
+                    .map { it.currentMessage }
+                    .firstOrNull { it.role == me.rerere.ai.core.MessageRole.ASSISTANT }
+                    ?.parts
+                    ?.filterIsInstance<UIMessagePart.Text>()
+                    ?.sumOf { it.text.length }
+                    ?: 0
+            }
+        }.collect { length ->
+            if (length == 0) {
+                previousLength = 0
+            } else if (length > previousLength + 24) {
+                generationHaptics.perform(HapticPattern.ScrollEdge)
+                previousLength = length
+                delay(120)
+            } else if (length < previousLength) {
+                previousLength = length
+            }
+        }
     }
 
     // 聊天选择
-    val selectedItems = selectionState.selectedItems
-    var showExportSheet by remember { mutableStateOf(false) }
-
     // 自动跟随键盘滚动
     ImeLazyListAutoScroller(lazyListState = state)
-
-    // 发送后用户消息置顶，最后一条消息把下面不够一屏的部分用空白补上
-    val lastNodeMinHeight = scrollAnchor.rememberLastNodeMinHeight(
-        listState = state,
-        nodes = conversation.messageNodes,
-        bottomKey = ScrollBottomKey,
-    )
-
-    val assistant = remember(
-        settings.assistants,
-        conversation.assistantId,
-        conversation.config,
-        conversation.modeInjectionIds,
-        conversation.lorebookIds,
-    ) {
-        // 工作区等配置在会话开始后以会话上固定的为准
-        settings.getAssistantById(conversation.assistantId)?.withConversation(conversation)
-    }
-    val modelById = remember(settings.providers) {
-        settings.providers
-            .flatMap { it.models }
-            .associateBy { it.id }
-    }
-    val lastMessageIndex = conversation.messageNodes.lastIndex
 
     Box(
         modifier = Modifier
             .fillMaxSize(),
     ) {
-        // 自动滚动到底部；发送过消息后改为用户消息置顶，回复不再跟随
-        if (settings.displaySetting.enableAutoScroll) {
-            LaunchedEffect(state) {
-                snapshotFlow { state.layoutInfo.visibleItemsInfo }.collect { visibleItemsInfo ->
-                    // println("is bottom = ${visibleItemsInfo.isAtBottom()}, scroll = ${state.isScrollInProgress}, can_scroll = ${state.canScrollForward}, loading = $loading")
-                    if (!state.isScrollInProgress && loadingState && scrollAnchor.nodeId == null) {
-                        if (visibleItemsInfo.isAtBottom()) {
-                            state.requestScrollToItem(conversationUpdated.messageNodes.lastIndex + 10)
-                            // Log.i(TAG, "ChatList: scroll to ${conversationUpdated.messageNodes.lastIndex}")
-                        }
+        // Empty chat state removed - assistant icon now shown in TopBar
+
+        // User scrolls detach live following; reaching the bottom reattaches it.
+        LaunchedEffect(state) {
+            var previousFirstIndex = state.firstVisibleItemIndex
+            var previousFirstOffset = state.firstVisibleItemScrollOffset
+            snapshotFlow {
+                Triple(state.isScrollInProgress, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+            }.collect { (isScrolling, firstIndex, firstOffset) ->
+                if (isScrolling && loadingState) {
+                    val scrolledUp = firstIndex < previousFirstIndex ||
+                        (firstIndex == previousFirstIndex && firstOffset < previousFirstOffset)
+                    if (scrolledUp) {
+                        followStreamingBottom = false
                     }
+                    if (
+                        isChatListAtStreamingBottom(
+                            visibleItems = state.layoutInfo.visibleItemsInfo,
+                            canScrollForward = state.canScrollForward,
+                        )
+                    ) {
+                        followStreamingBottom = true
+                    }
+                }
+                previousFirstIndex = firstIndex
+                previousFirstOffset = firstOffset
+            }
+        }
+
+        // New generations start attached unless the user scrolls away.
+        LaunchedEffect(loading) {
+            if (loading) {
+                followStreamingBottom = true
+                forceBottomAttachPending = true
+            } else {
+                forceBottomAttachPending = false
+            }
+        }
+
+        LaunchedEffect(state) {
+            snapshotFlow {
+                isChatListAtStreamingBottom(
+                    visibleItems = state.layoutInfo.visibleItemsInfo,
+                    canScrollForward = state.canScrollForward,
+                )
+            }.collect { isAtBottom ->
+                if (loadingState && isAtBottom) {
+                    followStreamingBottom = true
+                }
+            }
+        }
+
+        LaunchedEffect(state) {
+            snapshotFlow {
+                buildChatStreamingFollowSignature(
+                    conversation = conversationUpdated,
+                    loading = loadingState
+                )
+            }.collect {
+                if (loadingState && followStreamingBottom && !state.isScrollInProgress) {
+                    requestSnapToStreamingBottom()
                 }
             }
         }
@@ -350,114 +513,261 @@ private fun ChatListNormal(
             }
         }
 
-        ChatFontProvider(displaySetting = settings.displaySetting) {
-            LazyColumn(
-                state = state,
-                // 顶部留白放进 contentPadding，让消息可以滚动到透明标题栏下面
-                contentPadding = PaddingValues(16.dp) + PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = 32.dp + innerPadding.calculateBottomPadding(),
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .topFadingEdge(innerPadding.calculateTopPadding() + 24.dp)
-                    .hazeSource(state = hazeState),
-            ) {
-            itemsIndexed(
-                items = conversation.messageNodes,
-                key = { index, item -> item.id },
-            ) { index, node ->
-                Column(
-                    modifier = if (index == lastMessageIndex) Modifier.chatAnchorMinHeight(lastNodeMinHeight) else Modifier,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ListSelectableItem(
-                        key = node.id,
-                        onSelectChange = {
-                            if (!selectedItems.contains(node.id)) {
-                                selectedItems.add(node.id)
-                            } else {
-                                selectedItems.remove(node.id)
-                            }
-                        },
-                        selectedKeys = selectedItems,
-                        enabled = selectionState.selecting,
-                    ) {
-                        ChatMessage(
-                            node = node,
-                            model = node.currentMessage.modelId?.let(modelById::get)
-                                ?: node.currentMessage.snapshotModel(),
-                            assistant = assistant,
-                            loading = loading && !compressing && index == lastMessageIndex,
-                            onRegenerate = {
-                                onRegenerate(node.currentMessage)
-                            },
-                            onEdit = {
-                                onEdit(node.currentMessage)
-                            },
-                            onFork = {
-                                onForkMessage(node.currentMessage)
-                            },
-                            onDelete = {
-                                onDelete(node.currentMessage)
-                            },
-                            onShare = {
-                                // 默认选中从第一条到这一条
-                                selectionState.start(
-                                    conversation.messageNodes.map { it.id }
-                                        .subList(0, conversation.messageNodes.indexOf(node) + 1)
-                                )
-                            },
-                            onUpdate = {
-                                onUpdateMessage(it)
-                            },
-                            isFavorite = node.isFavorite,
-                            onToggleFavorite = {
-                                onToggleFavorite?.invoke(node)
-                            },
-                            onTranslate = onTranslate,
-                            onClearTranslation = onClearTranslation,
-                            onToolApproval = onToolApproval,
-                            onToolAnswer = onToolAnswer,
-                            lastMessage = index == lastMessageIndex,
-                        )
-                    }
-                    // 加载行放在最后一条消息的 item 里，置顶补的空白才会在它下面，而不是把它挤到输入框上面
-                    if (loading && index == lastMessageIndex) {
-                        ChatLoadingIndicator(
-                            processingStatus = processingStatus,
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                        )
-                    }
-                }
+        // Group consecutive messages by role into turns.
+        // Memoized with a cheap structural signature to prevent O(N) grouping on every
+        // recomposition. We deliberately avoid using `conversation.messageNodes` directly as the
+        // key because Kotlin List.equals() deep-compares JsonElement fields inside ToolResult
+        // (content/arguments), which can be huge JSON trees and causes a visible stutter on
+        // first scroll in tool-heavy chats.
+        val cachedTurnGroupsHolder = remember(conversation.id) {
+            object {
+                var groups: List<MessageTurnGroup>? = null
             }
+        }
+        val turnGroupsKey = conversation.messageNodes.messageNodesSignature()
+        val turnGroups = remember(turnGroupsKey) {
+            val nextGroups = conversation.messageNodes.groupIntoTurns(cachedTurnGroupsHolder.groups)
+            cachedTurnGroupsHolder.groups = nextGroups
+            nextGroups
+        }
 
-            if (!loading && assistant?.allowConversationSystemPrompt == true && onConversationSystemPromptChange != null) {
-                item(key = "ConversationSystemPrompt") {
-                    ConversationSystemPromptButton(
-                        customSystemPrompt = conversation.customSystemPrompt,
-                        onSystemPromptChange = onConversationSystemPromptChange,
+        // Check if we need a phantom loading turn (loading but no assistant response yet)
+        val needsPhantomLoadingTurn = loading && (
+            turnGroups.isEmpty() || 
+            turnGroups.lastOrNull()?.role == me.rerere.ai.core.MessageRole.USER
+        )
+
+        val pendingAssistantGroup = remember(conversation.id) {
+            MessageTurnGroup(
+                nodes = listOf(MessageNode.of(UIMessage.assistant(""))),
+                role = me.rerere.ai.core.MessageRole.ASSISTANT
+            )
+        }
+        val displayGroups = if (needsPhantomLoadingTurn) {
+            turnGroups + pendingAssistantGroup
+        } else {
+            turnGroups
+        }
+
+        LaunchedEffect(loading, displayGroups.size, state) {
+            if (!loading || !forceBottomAttachPending) return@LaunchedEffect
+
+            withFrameNanos { }
+            snapToStreamingBottom()
+            withFrameNanos { }
+            snapToStreamingBottom()
+            followStreamingBottom = true
+            forceBottomAttachPending = false
+        }
+
+        val assistant = remember(settings.assistants, conversation.assistantId) {
+            settings.getAssistantById(conversation.assistantId)
+        }
+        val modelById = remember(settings.providers) {
+            settings.providers
+                .flatMap { it.models }
+                .associateBy { it.id }
+        }
+
+        val onRegenerateNode = remember(onRegenerate) {
+            { node: MessageNode -> onRegenerate(node.currentMessage) }
+        }
+        val onEditNode = remember(onEdit) {
+            { node: MessageNode -> onEdit(node.currentMessage) }
+        }
+        val onForkNode = remember(onForkMessage) {
+            { node: MessageNode -> onForkMessage(node.currentMessage) }
+        }
+        val onDeleteNode = remember(onDelete) {
+            { node: MessageNode -> onDelete(node.currentMessage) }
+        }
+        val onUpdateNode = remember(onUpdateMessage) {
+            { node: MessageNode -> onUpdateMessage(node) }
+        }
+        val onEditLorebookEntry = remember(navController) {
+            { entry: me.rerere.ai.ui.UsedLorebookEntry ->
+                navController.navigate(Screen.SettingLorebookDetail(entry.lorebookId, entry.entryId))
+            }
+        }
+        val onModeClick = remember(navController) {
+            { mode: me.rerere.ai.ui.UsedMode ->
+                navController.navigate(Screen.SettingSkills(scrollToSkillId = mode.modeId))
+            }
+        }
+        val onMemoryClick = remember(navController, conversation.assistantId) {
+            { memory: me.rerere.ai.ui.UsedMemory ->
+                navController.navigate(
+                    Screen.AssistantDetail(
+                        id = conversation.assistantId.toString(),
+                        startRoute = "memory",
+                        initialMemoryTab = memory.memoryType,
+                        scrollToMemoryId = memory.memoryId
                     )
-                }
-            }
-
-            // 还没有消息时没有地方放加载行，单独占一项
-            if (loading && conversation.messageNodes.isEmpty()) {
-                item(LoadingIndicatorKey) {
-                    ChatLoadingIndicator(processingStatus = processingStatus)
-                }
-            }
-
-            // 为了能正确滚动到这
-            item(ScrollBottomKey) {
-                Spacer(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
                 )
             }
+        }
+        val onStreamingCodeBlockExpanded = remember {
+            {
+                if (followStreamingBottom && !state.isScrollInProgress) {
+                    requestSnapToStreamingBottom()
+                }
+            }
+        }
+        
+        // When a turn expands (for example the generated-file list), bring the turn back
+        // into view so the revealed content is actually visible.
+        var pendingScrollIndex by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(pendingScrollIndex) {
+            val target = pendingScrollIndex ?: return@LaunchedEffect
+            delay(260)
+            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+            val viewport = state.layoutInfo.viewportSize.height
+            val offset = if (info != null) (viewport - info.size).coerceAtMost(0) else 0
+            runCatching { state.animateScrollToItem(target, scrollOffset = offset) }
+            pendingScrollIndex = null
+        }
+
+        val truncateTargetNodeId = remember(conversation.messageNodes, conversation.truncateIndex) {
+            conversation.messageNodes.getOrNull(conversation.truncateIndex - 1)?.id
+        }
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            LazyColumn(
+                state = state,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 16.dp) + PaddingValues(bottom = 32.dp) + innerPadding + androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                    .lastChatBlurSource()
+                    .sharedBounds(
+                        sharedContentState = rememberSharedContentState(key = "conversation_list"),
+                        animatedVisibilityScope = animatedVisibilityScope
+                    )
+                    .align(Alignment.TopCenter)
+                    .then(
+                        if (contentMaxWidth != Dp.Unspecified) {
+                            Modifier
+                                .widthIn(max = contentMaxWidth)
+                                .fillMaxWidth()
+                                .fillMaxHeight()
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                    ),
+            ) {
+                itemsIndexed(
+                    items = displayGroups,
+                    key = { index, group ->
+                        chatListTurnKey(
+                            group = group,
+                            index = index,
+                            previousGroup = displayGroups.getOrNull(index - 1),
+                            isPendingAssistantTurn = needsPhantomLoadingTurn && index == displayGroups.lastIndex,
+                        )
+                    },
+                    contentType = { _, group ->
+                        // Distinguish tool-bearing assistant turns (heavy composition subtrees)
+                        // from text-only turns so Compose reuses the most appropriate slot.
+                        if (group.role == me.rerere.ai.core.MessageRole.USER) {
+                            "user"
+                        } else if (group.nodes.any { it.role == me.rerere.ai.core.MessageRole.TOOL }) {
+                            "assistant_tools"
+                        } else {
+                            "assistant_text"
+                        }
+                    },
+                ) { index, group ->
+                    Column {
+                        // Check if any node in group is selected
+                        val isSelected = remember(group, selectedItems, selecting) {
+                            selecting && group.nodes.any { selectedItems.contains(it.id) }
+                        }
+                        val onSelectChange = remember(group, selectedItems, onSelectedItemsChange) {
+                            { checked: Boolean ->
+                                val groupIds = group.nodes.map { it.id }.toSet()
+                                if (checked) {
+                                    onSelectedItemsChange(selectedItems + groupIds)
+                                } else {
+                                    onSelectedItemsChange(selectedItems - groupIds)
+                                }
+                            }
+                        }
+                        ListSelectableItem(
+                            isSelected = isSelected,
+                            onSelectChange = onSelectChange,
+                            enabled = selecting,
+                        ) {
+                            val isLastTurn = index == displayGroups.lastIndex
+                            val previousGroup = displayGroups.getOrNull(index - 1)
+                            val showRegenerate = remember(group.role, isLastTurn, previousGroup == null) {
+                                shouldOfferMessageRegenerate(
+                                    role = group.role,
+                                    isLastTurn = isLastTurn,
+                                    previousGroup = previousGroup,
+                                )
+                            }
+                            ChatMessageTurn(
+                                group = group,
+                                isLastTurn = isLastTurn,
+                                onCitationClick = onCitationClick,
+                                model = group.lastNode.currentMessage.modelId?.let(modelById::get),
+                                assistant = assistant,
+                                loading = loading && isLastTurn,
+                                onRegenerate = onRegenerateNode,
+                                onEdit = onEditNode,
+                                onFork = onForkNode,
+                                onDelete = onDeleteNode,
+                                onUpdate = onUpdateNode,
+                                onEditLorebookEntry = onEditLorebookEntry,
+                                onModeClick = onModeClick,
+                                onMemoryClick = onMemoryClick,
+                                showRegenerate = showRegenerate,
+                                onExpandedStreamingCodeBlockChanged = if (loading && isLastTurn) onStreamingCodeBlockExpanded else null,
+                                onRequestScrollIntoView = {
+                                    pendingScrollIndex = index
+                                },
+                                modifier = if (loading && isLastTurn) {
+                                    Modifier.onSizeChanged {
+                                        if (followStreamingBottom && !state.isScrollInProgress) {
+                                            requestSnapToStreamingBottom()
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                        }
+                        // Show truncate indicator if any node in this group is at the truncate point
+                        val hasTruncateNode = truncateTargetNodeId != null && group.nodes.any { it.id == truncateTargetNodeId }
+                        if (hasTruncateNode) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .padding(vertical = 8.dp)
+                                    .fillMaxWidth()
+                            ) {
+                                HorizontalDivider(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = stringResource(R.string.chat_page_clear_context),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                HorizontalDivider(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                // Phantom loading turn now handled as a synthetic assistant group for morphing.
+
+                // 为了能正确滚动到这
+                item(ScrollBottomKey) {
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                    )
+                }
             }
         }
 
@@ -466,164 +776,438 @@ private fun ChatListNormal(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // 错误消息卡片
-            ErrorCardsDisplay(
-                errors = errors,
-                onDismissError = onDismissError,
-                onClearAllErrors = onClearAllErrors,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .zIndex(5f)
-            )
-
-            // 完成选择
-            ChatSelectionToolbar(
-                state = selectionState,
-                allIds = conversation.messageNodes.map { it.id },
-                onConfirm = {
-                    selectionState.selecting = false
-                    if (conversation.messageNodes.any { it.id in selectedItems }) {
-                        showExportSheet = true
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = -(48).dp),
-            )
-
-            // 导出对话框
-            ChatExportSheet(
-                visible = showExportSheet,
-                onDismissRequest = {
-                    showExportSheet = false
-                    selectedItems.clear()
-                },
-                conversation = conversation,
-                selectedMessages = conversation.messageNodes.filter { it.id in selectedItems }
-                    .map { it.currentMessage }
-            )
-
             val captureProgress = LocalScrollCaptureInProgress.current
-
-            // 空状态：问候语 + 建议芯片（居中）
-            if (!loading && conversation.messageNodes.isEmpty() && !captureProgress) {
-                ChatEmptyState(
-                    onClickSuggestion = onClickSuggestion,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            val effectiveDisplay = settings.getEffectiveDisplaySetting(
+                settings.getAssistantById(conversation.assistantId)
+            )
 
             // 消息快速跳转
-            MessageJumper(
-                show = isRecentScroll && !state.isScrollInProgress && settings.displaySetting.showMessageJumper && !captureProgress,
-                onLeft = settings.displaySetting.messageJumperOnLeft,
-                scope = scope,
-                state = state
-            )
-
-            // Suggestion
-            if (conversation.chatSuggestions.isNotEmpty() && !captureProgress) {
-                ChatSuggestionsRow(
-                    conversation = conversation,
-                    onClickSuggestion = onClickSuggestion,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                MessageJumper(
+                    show = isRecentScroll && !state.isScrollInProgress && effectiveDisplay.showMessageJumper && !captureProgress,
+                    onLeft = effectiveDisplay.messageJumperOnLeft,
+                    scope = scope,
+                    state = state
                 )
             }
         }
     }
 }
 
-// 压缩时也用这一行，processingStatus 显示的是压缩中
-@Composable
-private fun ChatLoadingIndicator(processingStatus: String?, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        GrexLogoLoader(
-            modifier = Modifier.size(30.dp)
-        )
-        AnimatedVisibility(
-            visible = processingStatus != null,
-        ) {
-            Text(
-                text = processingStatus ?: "",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+/**
+ * 提取包含搜索词的文本片段，确保匹配词在开头可见
+ */
+private fun extractMatchingSnippet(
+    text: String,
+    query: String
+): String {
+    if (query.isBlank()) {
+        return text
+    }
+
+    val matchIndex = text.indexOf(query, ignoreCase = true)
+    if (matchIndex == -1) {
+        return text
+    }
+
+    // 直接从匹配词开始显示，确保匹配词在最前面
+    val snippet = text.substring(matchIndex)
+
+    // 只在前面有内容时添加省略号
+    return if (matchIndex > 0) {
+        "...$snippet"
+    } else {
+        snippet
+    }
+}
+
+private fun buildHighlightedText(
+    text: String,
+    query: String,
+    highlightColor: Color
+): AnnotatedString {
+    if (query.isBlank()) {
+        return AnnotatedString(text)
+    }
+
+    return buildAnnotatedString {
+        var startIndex = 0
+        var index = text.indexOf(query, startIndex, ignoreCase = true)
+
+        while (index >= 0) {
+            // 添加高亮前的文本
+            append(text.substring(startIndex, index))
+
+            // 添加高亮文本
+            withStyle(
+                style = SpanStyle(
+                    background = highlightColor,
+                    color = Color.Black
+                )
+            ) {
+                append(text.substring(index, index + query.length))
+            }
+
+            startIndex = index + query.length
+            index = text.indexOf(query, startIndex, ignoreCase = true)
+        }
+
+        // 添加剩余文本
+        if (startIndex < text.length) {
+            append(text.substring(startIndex))
         }
     }
 }
 
-// 空会话首页：动态问候语 + 2x2 建议芯片（点击填入输入框）
 @Composable
-private fun ChatEmptyState(
-    onClickSuggestion: (String) -> Unit,
-    modifier: Modifier = Modifier,
+private fun SharedTransitionScope.ChatListPreview(
+    innerPadding: PaddingValues,
+    conversation: Conversation,
+    settings: Settings,
+    contentMaxWidth: Dp,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    onJumpToMessage: (Int) -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
 ) {
-    val suggestions = remember {
-        listOf(
-            Triple(HugeIcons.Image01, "Create image", "Create an image of "),
-            Triple(HugeIcons.Idea, "Brainstorm", "Brainstorm ideas for "),
-            Triple(HugeIcons.Code, "Code", "Write code for "),
-            Triple(HugeIcons.PencilEdit01, "Write", "Write a "),
-        )
+    val previewTopPadding = 20.dp
+    val appLocale = LocalContext.current.appLocale()
+    val previewLayoutDirection = LocalLayoutDirection.current
+
+    // Filter messages
+    val filteredMessages = remember(conversation.messageNodes, searchQuery) {
+        if (searchQuery.isBlank()) {
+            conversation.messageNodes
+        } else {
+            conversation.messageNodes.filterIndexed { index, node ->
+                node.currentMessage.toText().contains(searchQuery, ignoreCase = true)
+            }
+        }
     }
-    Column(
-        modifier = modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Greeting(
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
+
+    Box(
+        modifier = Modifier
+            .padding(
+                start = innerPadding.calculateStartPadding(previewLayoutDirection),
+                top = innerPadding.calculateTopPadding(),
+                end = innerPadding.calculateEndPadding(previewLayoutDirection),
+                bottom = 0.dp
+            )
+            .padding(top = previewTopPadding)
+            .then(
+                if (contentMaxWidth != Dp.Unspecified) {
+                    Modifier
+                        .widthIn(max = contentMaxWidth)
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                } else {
+                    Modifier.fillMaxSize()
+                }
             ),
-        )
-        Spacer(Modifier.height(20.dp))
-        Column(
-            modifier = Modifier
-                .widthIn(max = 360.dp)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            suggestions.chunked(2).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    row.forEach { (icon, label, prompt) ->
+    ) {
+        // 搜索框
+        // 消息预览
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, top = 64.dp, end = 16.dp, bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .lastChatBlurSource()
+                    .sharedBounds(
+                        sharedContentState = rememberSharedContentState(key = "conversation_list"),
+                        animatedVisibilityScope = animatedVisibilityScope
+                    )
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    0.12f to Color.Black,
+                                    0.88f to Color.Black,
+                                    1f to Color.Transparent
+                                )
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    },
+            ) {
+                itemsIndexed(
+                    items = filteredMessages,
+                    key = { index, item -> "preview:${item.id}:$index" },
+                ) { _, node ->
+                    val message = node.currentMessage
+                    val isUser = message.role == me.rerere.ai.core.MessageRole.USER
+                    val originalIndex = conversation.messageNodes.indexOf(node)
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .then(
+                                if (!isUser) Modifier.padding(end = 24.dp) else Modifier
+                            ),
+                        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+                    ) {
                         Surface(
-                            onClick = { onClickSuggestion(prompt) },
-                            modifier = Modifier.weight(1f),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clickable {
+                                        onJumpToMessage(originalIndex)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(Modifier.size(8.dp))
-                                Text(
-                                    text = label,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                val highlightColor = MaterialTheme.colorScheme.tertiaryContainer
+                                val snippetText = remember(searchQuery, message) {
+                                    val fullText = message.toText().trim().ifBlank { "[...]" }
+                                    extractMatchingSnippet(
+                                        text = fullText,
+                                        query = searchQuery
+                                    )
+                                }
+                                val highlightedText = remember(snippetText, searchQuery, highlightColor) {
+                                    buildHighlightedText(
+                                        text = snippetText,
+                                        query = searchQuery,
+                                        highlightColor = highlightColor
+                                    )
+                                }
+                                val snippetDirection = remember(snippetText, appLocale) {
+                                    resolveSnippetDirection(snippetText, appLocale)
+                                }
+                                CompositionLocalProvider(LocalLayoutDirection provides snippetDirection.toLayoutDirection()) {
+                                    Text(
+                                        text = highlightedText,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDirection = snippetDirection.toComposeTextDirection()
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+
+    }
+}
+
+
+@Composable
+private fun BoxScope.MessageJumper(
+    show: Boolean,
+    onLeft: Boolean,
+    scope: CoroutineScope,
+    state: LazyListState
+) {
+    AnimatedVisibility(
+        visible = show,
+        modifier = Modifier.align(if (onLeft) Alignment.CenterStart else Alignment.CenterEnd),
+        enter = slideInHorizontally(
+            initialOffsetX = { if (onLeft) -it * 2 else it * 2 },
+        ),
+        exit = slideOutHorizontally(
+            targetOffsetX = { if (onLeft) -it * 2 else it * 2 },
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                onClick = {
+                    scope.launch {
+                        state.animateScrollToItem(0)
+                    }
+                },
+                shape = CircleShape,
+                tonalElevation = 4.dp,
+                color = blurredContainerColor(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
+                ),
+                modifier = Modifier.lastChatBlurEffect(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
+                    CircleShape
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardDoubleArrowUp,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(4.dp)
+                )
+            }
+            Surface(
+                onClick = {
+                    scope.launch {
+                        state.animateScrollToItem(
+                            (state.firstVisibleItemIndex - 1).fastCoerceAtLeast(
+                                0
+                            )
+                        )
+                    }
+                },
+                shape = CircleShape,
+                tonalElevation = 4.dp,
+                color = blurredContainerColor(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
+                ),
+                modifier = Modifier.lastChatBlurEffect(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
+                    CircleShape
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(4.dp)
+                )
+            }
+            Surface(
+                onClick = {
+                    scope.launch {
+                        state.animateScrollToItem(state.firstVisibleItemIndex + 1)
+                    }
+                },
+                shape = CircleShape,
+                color = blurredContainerColor(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
+                ),
+                modifier = Modifier.lastChatBlurEffect(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
+                    CircleShape
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(4.dp)
+                )
+            }
+            Surface(
+                onClick = {
+                    scope.launch {
+                        state.animateScrollToItem(state.layoutInfo.totalItemsCount - 1)
+                    }
+                },
+                shape = CircleShape,
+                color = blurredContainerColor(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
+                ),
+                modifier = Modifier.lastChatBlurEffect(
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp),
+                    CircleShape
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardDoubleArrowDown,
+                    contentDescription = stringResource(R.string.chat_page_scroll_to_bottom),
+                    modifier = Modifier
+                        .padding(4.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Phantom loading turn shown immediately when user sends a message,
+ * before any tokens arrive from the assistant.
+ */
+@Composable
+private fun PhantomLoadingTurn(
+    assistant: Assistant?,
+    settings: Settings,
+    modifier: Modifier = Modifier
+) {
+    val effectiveDisplay = settings.getEffectiveDisplaySetting(assistant)
+    val showIcon = effectiveDisplay.showModelIcon
+    val showModelName = effectiveDisplay.showModelName
+    val showAssistantBubbles = effectiveDisplay.showAssistantBubbles
+    val avatarName = assistant?.name?.ifEmpty { null } ?: "Assistant"
+    val avatarValue = assistant?.avatar ?: com.grexlabs.ai.data.model.Avatar.Dummy
+    val elementSpacing = if (showAssistantBubbles) 4.dp else 3.dp
+    
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(elementSpacing)
+    ) {
+        if (showAssistantBubbles) {
+            // Name above pills (only if enabled)
+            if (showModelName) {
+                Text(
+                    text = avatarName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.alpha(0f)
+                )
+            }
+
+            // Avatar + Waiting pill row
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(elementSpacing)
+            ) {
+                if (showIcon) {
+                    com.grexlabs.ai.ui.components.ui.UIAvatar(
+                        name = avatarName,
+                        modifier = Modifier.size(36.dp),
+                        value = avatarValue,
+                        loading = true,
+                    )
+                }
+
+                com.grexlabs.ai.ui.components.chat.ActivityPillRow(
+                    state = com.grexlabs.ai.ui.components.chat.ActivityState.Waiting,
+                    onClick = { _ -> },
+                    connectsToBubbleBelow = false,
+                    modifier = Modifier.height(36.dp)
+                )
+            }
+        } else {
+            // No assistant bubbles layout
+            if (showIcon || showModelName) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showIcon) {
+                        com.grexlabs.ai.ui.components.ui.UIAvatar(
+                            name = avatarName,
+                            modifier = Modifier.size(36.dp),
+                            value = avatarValue,
+                            loading = true,
+                        )
+                    }
+                    if (showModelName) {
+                        Text(
+                            text = avatarName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.alpha(0f)
+                        )
+                    }
+                }
+            }
+
+            com.grexlabs.ai.ui.components.chat.ActivityPillRow(
+                state = com.grexlabs.ai.ui.components.chat.ActivityState.Waiting,
+                onClick = { _ -> },
+                connectsToBubbleBelow = false,
+                modifier = Modifier.height(36.dp)
+            )
         }
     }
 }

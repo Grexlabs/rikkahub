@@ -1,37 +1,35 @@
 package com.grexlabs.ai.ui.theme
 
+import android.app.Activity
 import android.os.Build
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import kotlinx.serialization.Serializable
-import com.grexlabs.ai.ui.hooks.rememberAmoledDarkMode
-import com.grexlabs.ai.ui.hooks.rememberCurrentColorMode
+
+import com.grexlabs.ai.ui.hooks.rememberColorMode
 import com.grexlabs.ai.ui.hooks.rememberUserSettingsState
-import com.grexlabs.ai.utils.getActivity
 
 private val ExtendLightColors = lightExtendColors()
 private val ExtendDarkColors = darkExtendColors()
 val LocalExtendColors = compositionLocalOf { ExtendLightColors }
 
 val LocalDarkMode = compositionLocalOf { false }
-
-private val AMOLED_DARK_BACKGROUND = Color(0xFF000000)
 
 @Serializable
 enum class ColorMode {
@@ -42,73 +40,63 @@ enum class ColorMode {
 
 @Composable
 fun RikkahubTheme(
-    colorMode: ColorMode = rememberCurrentColorMode(),
     content: @Composable () -> Unit
 ) {
     val settings by rememberUserSettingsState()
 
+    val colorMode by rememberColorMode()
     val darkTheme = when (colorMode) {
         ColorMode.SYSTEM -> isSystemInDarkTheme()
         ColorMode.LIGHT -> false
         ColorMode.DARK -> true
     }
-    val amoledDarkMode by rememberAmoledDarkMode()
+
 
     val colorScheme = when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        else -> {
-            val theme = findThemeById(settings.themeId, settings.customThemes)
-                ?: findPresetTheme(settings.themeId)
-            theme.getColorScheme(dark = darkTheme)
-        }
+        darkTheme -> findPresetTheme(settings.themeId).getColorScheme(dark = true)
+        else -> findPresetTheme(settings.themeId).getColorScheme(dark = false)
     }
-    val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {
-        if (darkTheme && amoledDarkMode) {
-            colorScheme.copy(
-                background = AMOLED_DARK_BACKGROUND,
-                surface = AMOLED_DARK_BACKGROUND,
-            )
-        } else {
-            colorScheme
-        }
+    val colorSchemeConverted = remember(darkTheme, colorScheme) {
+        colorScheme.withLastChatAmoledSurface(darkTheme)
     }
     val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
+    val statusBarColor = colorSchemeConverted.background
 
     // 更新状态栏图标颜色
     val view = LocalView.current
-    val activity = view.context.getActivity()
-    // 浮窗可能使用 Application Context，没有可更新系统栏的 Activity。
-    if (!view.isInEditMode && activity != null) {
-        DisposableEffect(view, activity, darkTheme) {
-            val window = activity.window
-            val controller = WindowCompat.getInsetsController(window, view)
-            val previousLightStatusBars = controller.isAppearanceLightStatusBars
-            val previousLightNavigationBars = controller.isAppearanceLightNavigationBars
-            controller.apply {
-                isAppearanceLightStatusBars = !darkTheme
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = statusBarColor.luminance() > 0.5f
                 isAppearanceLightNavigationBars = !darkTheme
             }
-            onDispose {
-                // 嵌套主题（如终端的深色主题）退出时恢复原有系统栏图标颜色。
-                controller.isAppearanceLightStatusBars = previousLightStatusBars
-                controller.isAppearanceLightNavigationBars = previousLightNavigationBars
-            }
+            view.layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.statusBarColor = statusBarColor.toArgb()
         }
     }
 
     CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
         LocalDarkMode provides darkTheme,
-        LocalExtendColors provides extendColors,
-        LocalOverscrollFactory provides null,
+        LocalExtendColors provides extendColors
     ) {
-        MaterialExpressiveTheme(
+        // Create typography from font settings
+        val fontSettings = com.grexlabs.ai.ui.hooks.rememberFontSettings()
+        val typography = rememberTypographyFromFontSettings(fontSettings)
+        
+        MaterialTheme(
             colorScheme = colorSchemeConverted,
-            typography = Typography,
-            content = content,
-            motionScheme = MotionScheme.expressive()
+            typography = typography,
+            shapes = Shapes,
+            content = content
         )
     }
 }

@@ -1,38 +1,33 @@
 package com.grexlabs.ai.ui.pages.assistant
 
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Copy01
-import me.rerere.hugeicons.stroke.Add01
-import me.rerere.hugeicons.stroke.Search01
-import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.Cancel01
-import me.rerere.hugeicons.stroke.Tick01
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -40,87 +35,189 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.PowerOff
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.OutlinedButton
 import com.grexlabs.ai.R
 import com.grexlabs.ai.Screen
+import com.grexlabs.ai.data.datastore.DEFAULT_ASSISTANTS_IDS
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.model.Assistant
-import com.grexlabs.ai.data.model.MemoryFile
+import com.grexlabs.ai.Screen.AssistantMemory
 import com.grexlabs.ai.ui.components.nav.BackButton
-import com.grexlabs.ai.ui.components.ui.ItemAction
-import com.grexlabs.ai.ui.components.ui.ItemActionMenu
+import com.grexlabs.ai.ui.components.nav.OneUITopAppBar
+import com.grexlabs.ai.ui.components.ui.FormItem
 import com.grexlabs.ai.ui.components.ui.Tag
 import com.grexlabs.ai.ui.components.ui.TagType
+import com.grexlabs.ai.ui.components.ui.Tooltip
 import com.grexlabs.ai.ui.components.ui.UIAvatar
-import com.grexlabs.ai.ui.components.ui.longPressReorder
 import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.ui.hooks.EditState
 import com.grexlabs.ai.ui.hooks.EditStateContent
-import com.grexlabs.ai.ui.hooks.heroAnimation
 import com.grexlabs.ai.ui.hooks.useEditState
+import com.grexlabs.ai.ui.modifier.onClick
 import com.grexlabs.ai.ui.pages.assistant.detail.AssistantImporter
-import com.grexlabs.ai.ui.theme.CustomColors
-import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.uuid.Uuid
+import androidx.compose.foundation.lazy.items as lazyItems
+
+import androidx.compose.material3.Slider
+import com.grexlabs.ai.ui.components.ui.HapticSwitch
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.grexlabs.ai.ui.components.ui.ItemPosition
+import com.grexlabs.ai.ui.components.ui.listItemShape
+import com.grexlabs.ai.ui.components.ui.PhysicsSwipeToDelete
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.heroAnimation
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+import com.grexlabs.ai.ui.pages.setting.LocalSettingsWideLayout
+import com.grexlabs.ai.utils.AssistantExportImport
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.Upload
+
 
 @Composable
 fun AssistantPage(vm: AssistantVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val useWideSettingsLayout = LocalSettingsWideLayout.current
     val createState = useEditState<Assistant> {
         vm.addAssistant(it)
     }
     val navController = LocalNavController.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val toaster = com.grexlabs.ai.ui.context.LocalToaster.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    // 搜索关键词状态
-    var searchQuery by remember { mutableStateOf("") }
-    // 标签过滤状态
-    var selectedTagIds by remember { mutableStateOf(emptySet<Uuid>()) }
-    // 待删除的助手
-    var deleteTarget by remember { mutableStateOf<Assistant?>(null) }
-    // 待复制的助手(仅在有独立记忆时需要询问是否一并复制)
-    var cloneTarget by remember { mutableStateOf<Assistant?>(null) }
-    var cloneWithMemories by remember { mutableStateOf(false) }
+    var pendingAssistantDelete by remember { mutableStateOf<Assistant?>(null) }
+    var pendingAssistantImpact by remember { mutableStateOf<AssistantDeleteImpact?>(null) }
 
-    // 根据搜索关键词和选中的标签过滤助手
-    val filteredAssistants = remember(settings.assistants, selectedTagIds, searchQuery) {
-        settings.assistants.filter { assistant ->
-            val matchesSearch = searchQuery.isBlank() ||
-                assistant.name.contains(searchQuery, ignoreCase = true)
-            val matchesTags = selectedTagIds.isEmpty() ||
-                assistant.tags.any { tagId -> tagId in selectedTagIds }
-            matchesSearch && matchesTags
+    fun showAssistantDeletedToast(assistant: Assistant) {
+        toaster.show(
+            message = context.getString(R.string.assistant_deleted, assistant.name),
+            duration = com.grexlabs.ai.data.deletion.DESTRUCTIVE_UNDO_WINDOW_MS,
+            action = com.grexlabs.ai.ui.components.ui.ToastAction(
+                label = context.getString(R.string.undo),
+                onClick = {
+                    if (!vm.undoRemoveAssistant(assistant)) {
+                        toaster.show(
+                            message = context.getString(R.string.undo_no_longer_available),
+                            type = com.grexlabs.ai.ui.components.ui.ToastType.Error,
+                        )
+                    }
+                }
+            )
+        )
+    }
+
+    fun requestDeleteAssistant(assistant: Assistant) {
+        scope.launch {
+            pendingAssistantImpact = vm.loadDeleteImpact(assistant)
+            pendingAssistantDelete = assistant
         }
     }
 
+    // Import state
+    var pendingImportResult by remember { mutableStateOf<AssistantExportImport.ImportResult.Configurable?>(null) }
+    
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+             scope.launch {
+                 val res = AssistantExportImport.parseImport(uri, context)
+                 when (res) {
+                     is AssistantExportImport.ImportResult.Error -> toaster.show(res.message)
+                     is AssistantExportImport.ImportResult.Success -> {
+                         vm.addAssistant(res.assistant)
+                         toaster.show(context.getString(R.string.assistant_import_success))
+                     }
+                     is AssistantExportImport.ImportResult.Configurable -> {
+                         pendingImportResult = res
+                     }
+                 }
+             }
+        }
+    }
+
+    // Search query state
+    var searchQuery by remember { mutableStateOf("") }
+    
+    // Tag filter state
+    var selectedTagIds by remember { mutableStateOf(emptySet<kotlin.uuid.Uuid>()) }
+    
+    // Filter assistants by both search query and tags
+    val filteredAssistants = remember(settings.assistants, searchQuery, selectedTagIds) {
+        var result = settings.assistants
+        
+        // Filter by search query
+        if (searchQuery.isNotBlank()) {
+            result = result.filter { assistant ->
+                assistant.name.contains(searchQuery, ignoreCase = true)
+            }
+        }
+        
+        // Filter by tags
+        if (selectedTagIds.isNotEmpty()) {
+            result = result.filter { assistant ->
+                assistant.tags.containsAll(selectedTagIds)
+            }
+        }
+        
+        result
+    }
+    
+    val isFiltering = selectedTagIds.isNotEmpty() || searchQuery.isNotBlank()
+    
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    
+    // Move lazyListState outside for canScroll detection
+    val lazyListState = rememberLazyListState()
+
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(stringResource(R.string.assistant_page_title))
-                },
+            OneUITopAppBar(
+                title = stringResource(R.string.assistant_page_title),
+                scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     BackButton()
                 },
@@ -128,236 +225,342 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                     IconButton(
                         onClick = {
                             createState.open(Assistant())
-                        }) {
-                        Icon(HugeIcons.Add01, stringResource(R.string.assistant_page_add))
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Add, stringResource(R.string.assistant_page_add))
                     }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
+                }
             )
         },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(it)
-                .padding(top = 16.dp)
                 .consumeWindowInsets(it),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val lazyListState = rememberLazyListState()
-            val isFiltering = selectedTagIds.isNotEmpty() || searchQuery.isNotBlank()
-            val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-                if (!isFiltering) {
-                    val newAssistants = settings.assistants.toMutableList().apply {
-                        add(to.index, removeAt(from.index))
-                    }
-                    vm.updateSettings { it.copy(assistants = newAssistants) }
-                }
-            }
-
-            // 搜索框
-            TextField(
+            // Search bar
+            OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                placeholder = { Text(stringResource(R.string.assistant_page_search_placeholder)) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                placeholder = { Text(stringResource(R.string.assistant_page_search_placeholder)) },
-                leadingIcon = {
-                    Icon(HugeIcons.Search01, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotBlank()) {
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                shape = com.grexlabs.ai.ui.theme.AppShapes.SearchField,
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(HugeIcons.Cancel01, contentDescription = null)
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear_search))
                         }
                     }
-                },
-                singleLine = true,
-                shape = CircleShape,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
+                } else null
             )
+            
+            // Tag filter row - only show when there are tags
+            if (settings.assistantTags.isNotEmpty()) {
+                AssistantTagsFilterRow(
+                    settings = settings,
+                    vm = vm,
+                    selectedTagIds = selectedTagIds,
+                    onUpdateSelectedTagIds = { ids ->
+                        selectedTagIds = ids
+                    }
+                )
+            }
+            
+            val haptics = rememberPremiumHaptics(enabled = settings.displaySetting.enableUIHaptics)
+            val canDelete = settings.assistants.size > 1
 
-            // 标签过滤器
-            AssistantTagsFilterRow(
-                settings = settings,
-                vm = vm,
-                selectedTagIds = selectedTagIds,
-                onUpdateSelectedTagIds = { ids ->
-                    selectedTagIds = ids
+            androidx.compose.runtime.key(useWideSettingsLayout) {
+                if (useWideSettingsLayout) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .imePadding(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        state = lazyListState,
+                    ) {
+                        itemsIndexed(filteredAssistants, key = { _, assistant -> assistant.id }) { index, assistant ->
+                            val position = when {
+                                filteredAssistants.size == 1 -> ItemPosition.ONLY
+                                index == 0 -> ItemPosition.FIRST
+                                index == filteredAssistants.lastIndex -> ItemPosition.LAST
+                                else -> ItemPosition.MIDDLE
+                            }
+                            val memories by vm.getMemories(assistant).collectAsStateWithLifecycle(
+                                initialValue = emptyList(),
+                            )
+
+                            androidx.compose.runtime.key(canDelete) {
+                                PhysicsSwipeToDelete(
+                                    position = position,
+                                    deleteEnabled = canDelete,
+                                    onDelete = {
+                                        requestDeleteAssistant(assistant)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { _ ->
+                                    AssistantItemContent(
+                                        assistant = assistant,
+                                        settings = settings,
+                                        memories = memories,
+                                        position = position,
+                                        haptics = haptics,
+                                        onClick = {
+                                            navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
+                                        },
+                                        onCopy = {
+                                            vm.copyAssistant(assistant)
+                                        },
+                                        dragHandle = {
+                                            IconButton(
+                                                onClick = {
+                                                    haptics.perform(HapticPattern.Pop)
+                                                    navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Settings,
+                                                    contentDescription = stringResource(R.string.settings)
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
+                        if (!isFiltering) {
+                            val newAssistants = settings.assistants.toMutableList().apply {
+                                add(to.index, removeAt(from.index))
+                            }
+                            vm.updateSettings(settings.copy(assistants = newAssistants))
+                        }
+                    }
+
+                // State for swipe neighbor tracking.
+                var draggingIndex by remember { mutableStateOf(-1) }
+                var dragOffset by remember { mutableFloatStateOf(0f) }
+                var isUnlocked by remember { mutableStateOf(false) }
+                var neighborsUnlocked by remember { mutableStateOf(false) }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+
+                androidx.compose.runtime.LaunchedEffect(dragOffset, neighborsUnlocked) {
+                    if (dragOffset == 0f && neighborsUnlocked) {
+                        neighborsUnlocked = false
+                    }
                 }
-            )
 
-            LazyColumn(
+                LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 state = lazyListState,
             ) {
-                items(filteredAssistants, key = { assistant -> assistant.id }) { assistant ->
+                itemsIndexed(filteredAssistants, key = { _, assistant -> assistant.id }) { index, assistant ->
+                    val position = when {
+                        filteredAssistants.size == 1 -> ItemPosition.ONLY
+                        index == 0 -> ItemPosition.FIRST
+                        index == filteredAssistants.lastIndex -> ItemPosition.LAST
+                        else -> ItemPosition.MIDDLE
+                    }
+                    
+                    // Calculate neighbor offset for swipe effect
+                    val thresholdPx = with(density) { 35.dp.toPx() }
+                    if (draggingIndex >= 0 && !neighborsUnlocked && kotlin.math.abs(dragOffset) >= thresholdPx) {
+                        neighborsUnlocked = true
+                    }
+                    
+                    val shouldNeighborFollow = draggingIndex >= 0 && 
+                        draggingIndex != index && 
+                        !isUnlocked && 
+                        !neighborsUnlocked
+                    
+                    val neighborOffset = if (shouldNeighborFollow) {
+                        val distance = kotlin.math.abs(index - draggingIndex)
+                        when (distance) {
+                            1 -> dragOffset * 0.35f
+                            2 -> dragOffset * 0.12f
+                            else -> 0f
+                        }
+                    } else {
+                        0f
+                    }
+                    
+
+                    // Collect memories OUTSIDE of ReorderableItem to prevent recomposition issues during drag
+                    val memories by vm.getMemories(assistant).collectAsStateWithLifecycle(
+                        initialValue = emptyList(),
+                    )
+
                     ReorderableItem(
                         state = reorderableState,
-                        key = assistant.id,
+                        key = assistant.id
                     ) { isDragging ->
-                        val memories by vm.getMemories(assistant).collectAsStateWithLifecycle(
-                            initialValue = emptyList(),
-                        )
-                        AssistantItem(
-                            assistant = assistant,
-                            settings = settings,
-                            memories = memories,
-                            onEdit = {
-                                navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
-                            },
-                            onCopy = {
-                                // 全局记忆是共享的, 复制后的助手本来就能读到, 无需询问
-                                if (!assistant.useGlobalMemory && memories.isNotEmpty()) {
-                                    cloneWithMemories = false
-                                    cloneTarget = assistant
-                                } else {
-                                    vm.copyAssistant(assistant)
-                                }
-                            },
-                            onDelete = {
-                                deleteTarget = assistant
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem()
-                                .then(longPressReorder(isDragging, enabled = !isFiltering))
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    AssistantCreationSheet(createState)
-
-    RikkaConfirmDialog(
-        show = deleteTarget != null,
-        title = stringResource(R.string.assistant_page_delete),
-        confirmText = stringResource(R.string.delete),
-        dismissText = stringResource(R.string.cancel),
-        onConfirm = {
-            deleteTarget?.let { vm.removeAssistant(it) }
-            deleteTarget = null
-        },
-        onDismiss = { deleteTarget = null },
-    ) {
-        Text(stringResource(R.string.assistant_page_delete_dialog_text))
-    }
-
-    RikkaConfirmDialog(
-        show = cloneTarget != null,
-        title = stringResource(R.string.assistant_page_clone),
-        confirmText = stringResource(R.string.confirm),
-        dismissText = stringResource(R.string.cancel),
-        onConfirm = {
-            cloneTarget?.let { vm.copyAssistant(it, copyMemories = cloneWithMemories) }
-            cloneTarget = null
-        },
-        onDismiss = { cloneTarget = null },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(
-                    value = cloneWithMemories,
-                    role = Role.Checkbox,
-                    onValueChange = { cloneWithMemories = it },
-                ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = cloneWithMemories, onCheckedChange = null)
-            Text(stringResource(R.string.assistant_page_clone_with_memories))
-        }
-    }
-}
-
-@Composable
-private fun AssistantTagsFilterRow(
-    settings: Settings,
-    vm: AssistantVM,
-    selectedTagIds: Set<Uuid>,
-    onUpdateSelectedTagIds: (Set<Uuid>) -> Unit
-) {
-    if (settings.assistantTags.isNotEmpty()) {
-        val tagsListState = rememberLazyListState()
-        val tagsReorderableState = rememberReorderableLazyListState(tagsListState) { from, to ->
-            val newTags = settings.assistantTags.toMutableList().apply {
-                add(to.index, removeAt(from.index))
-            }
-            vm.updateSettings { it.copy(assistantTags = newTags) }
-        }
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 16.dp),
-            state = tagsListState
-        ) {
-            items(items = settings.assistantTags, key = { tag -> tag.id }) { tag ->
-                ReorderableItem(
-                    state = tagsReorderableState, key = tag.id
-                ) { isDragging ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        FilterChip(
-                            onClick = {
-                                onUpdateSelectedTagIds(
-                                    if (tag.id in selectedTagIds) {
-                                        selectedTagIds - tag.id
-                                    } else {
-                                        selectedTagIds + tag.id
+                        // Key on canDelete to force complete PhysicsSwipeToDelete recreation when list size changes
+                        androidx.compose.runtime.key(canDelete) {
+                            PhysicsSwipeToDelete(
+                                position = position,
+                                deleteEnabled = canDelete,
+                                neighborOffset = neighborOffset,
+                                onDragProgress = { offset, unlocked ->
+                                    draggingIndex = index
+                                    dragOffset = offset
+                                    isUnlocked = unlocked
+                                },
+                                onDragEnd = {
+                                    if (draggingIndex == index) {
+                                        draggingIndex = -1
+                                        dragOffset = 0f
                                     }
-                                )
-                            },
-                            label = {
-                                Text(tag.name)
-                            },
-                            selected = tag.id in selectedTagIds,
-                            leadingIcon = if (tag.id in selectedTagIds) {
-                                {
-                                    Icon(
-                                        imageVector = HugeIcons.Tick01,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                    )
+                                },
+                                onDelete = {
+                                    requestDeleteAssistant(assistant)
+                                },
+                                modifier = Modifier
+                                    .scale(if (isDragging) 0.95f else 1f)
+                                    .fillMaxWidth()
+                        ) { _ ->
+                            AssistantItemContent(
+                                assistant = assistant,
+                                settings = settings,
+                                memories = memories,
+                                haptics = haptics,
+                                onClick = {
+                                    navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
+                                },
+                                onCopy = {
+                                    vm.copyAssistant(assistant)
+                                },
+                                dragHandle = {
+                                    if (!isFiltering) {
+                                        IconButton(
+                                            onClick = {},
+                                            modifier = Modifier.longPressDraggableHandle(
+                                                onDragStarted = {
+                                                    haptics.perform(HapticPattern.Pop)
+                                                },
+                                                onDragStopped = {
+                                                    haptics.perform(HapticPattern.Thud)
+                                                }
+                                            )
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DragIndicator,
+                                                contentDescription = null
+                                            )
+                                        }
+                                    }
                                 }
-                            } else null,
-                            shape = CircleShape,
-                            modifier = longPressReorder(isDragging)
-                        )
-                    }
+                            )
+                            }  // end PhysicsSwipeToDelete content
+                        }  // key(canDelete)
+                    }  // ReorderableItem
                 }
             }
+            }
+            }
+            
         }
     }
+
+    pendingAssistantDelete?.let { assistant ->
+        val impact = pendingAssistantImpact
+        AlertDialog(
+            onDismissRequest = {
+                pendingAssistantDelete = null
+                pendingAssistantImpact = null
+            },
+            title = { Text(stringResource(R.string.assistant_delete_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.assistant_delete_confirm_message,
+                        impact?.conversationCount ?: 0,
+                        impact?.memoryCount ?: 0,
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingAssistantDelete = null
+                        pendingAssistantImpact = null
+                        vm.removeAssistant(assistant)
+                        showAssistantDeletedToast(assistant)
+                    }
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingAssistantDelete = null
+                        pendingAssistantImpact = null
+                    }
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (pendingImportResult != null) {
+        val res = pendingImportResult!!
+        ImportConfigDialog(
+            onDismissRequest = { pendingImportResult = null },
+            hasMemories = res.hasMemories,
+            hasLorebooks = res.hasLorebooks,
+            missingModels = res.missingModels,
+            onConfirm = { m, l ->
+                 scope.launch {
+                     val assistant = if (res.exportV1 != null) {
+                         AssistantExportImport.finalizeLastChatImport(res.exportV1, context, m, l)
+                     } else {
+                         res.assistant
+                     }
+                     // Clear missing models
+                     val finalAssistant = AssistantExportImport.clearMissingModels(assistant)
+                     
+                     vm.addAssistant(finalAssistant)
+                     toaster.show(context.getString(R.string.assistant_import_success))
+                     pendingImportResult = null
+                 }
+            }
+        )
+    }
+
+    AssistantCreationSheet(
+        state = createState,
+        onImportClick = {
+            createState.dismiss()
+            importLauncher.launch(arrayOf("*/*"))
+        }
+    )
 }
 
 @Composable
-private fun AssistantCreationSheet(
+fun AssistantCreationSheet(
     state: EditState<Assistant>,
+    onImportClick: () -> Unit,
 ) {
     state.EditStateContent { assistant, update ->
         ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             onDismissRequest = {
                 state.dismiss()
             },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             dragHandle = {},
             sheetGesturesEnabled = false
         ) {
@@ -367,28 +570,41 @@ private fun AssistantCreationSheet(
                     .padding(horizontal = 16.dp, vertical = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                OutlinedTextField(
-                    value = assistant.name,
-                    onValueChange = {
-                        update(
-                            assistant.copy(
-                                name = it
-                            )
-                        )
-                    },
-                    label = { Text(stringResource(R.string.assistant_page_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                AssistantImporter(
-                    onUpdate = {
-                        update(it)
-                        state.confirm()
-                    },
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    FormItem(
+                        label = {
+                            Text(stringResource(R.string.assistant_page_name))
+                        },
+                    ) {
+                        OutlinedTextField(
+                            value = assistant.name, onValueChange = {
+                                update(
+                                    assistant.copy(
+                                name = it
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField
+                        )
+                    }
 
+                    OutlinedButton(
+                        onClick = onImportClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FileOpen,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Text(stringResource(R.string.assistant_importer_import_character))
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
@@ -399,7 +615,7 @@ private fun AssistantCreationSheet(
                         }) {
                         Text(stringResource(R.string.assistant_page_cancel))
                     }
-                    Button(
+                    TextButton(
                         onClick = {
                             state.confirm()
                         }) {
@@ -412,101 +628,182 @@ private fun AssistantCreationSheet(
 }
 
 @Composable
-private fun AssistantItem(
+private fun AssistantItemContent(
     assistant: Assistant,
     settings: Settings,
-    modifier: Modifier = Modifier,
-    memories: List<MemoryFile>,
-    onEdit: () -> Unit,
+    memories: List<AssistantMemory>,
+    position: ItemPosition = ItemPosition.ONLY,
+    haptics: com.grexlabs.ai.ui.hooks.PremiumHaptics,
+    onClick: () -> Unit,
     onCopy: () -> Unit,
-    onDelete: () -> Unit,
+    dragHandle: @Composable () -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        onClick = onEdit,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = CustomColors.listItemColors.containerColor
-        )
+    val useWideSettingsLayout = LocalSettingsWideLayout.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(if (useWideSettingsLayout) assistantItemShape(position) else RoundedCornerShape(0.dp))
+            .background(if (com.grexlabs.ai.ui.theme.LocalDarkMode.current) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable {
+                haptics.perform(HapticPattern.Pop)
+                onClick()
+            }
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        UIAvatar(
+            name = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+            value = assistant.avatar,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            UIAvatar(
-                name = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
-                value = assistant.avatar,
-                modifier = Modifier
-                    .size(48.dp)
-                    .heroAnimation("assistant_${assistant.id}")
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-
-                Text(
-                    text = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (assistant.enableMemory) {
-                        Tag(type = TagType.SUCCESS) {
-                            Text(stringResource(R.string.assistant_page_memory_count, memories.size))
-                        }
-                    }
-
-                    if (assistant.tags.isNotEmpty()) {
-                        assistant.tags.take(2).fastForEach { tagId ->
-                            val tag = settings.assistantTags.find { it.id == tagId }
-                                ?: return@fastForEach
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                            ) {
-                                Text(
-                                    text = tag.name,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                        if (assistant.tags.size > 2) {
-                            Text(
-                                text = "+${assistant.tags.size - 2}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                .size(40.dp)
+                .let { modifier ->
+                    if (useWideSettingsLayout) {
+                        modifier
+                    } else {
+                        modifier.heroAnimation(key = "assistant_avatar_${assistant.id}")
                     }
                 }
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            // Only show tag row when there are tags or memory
+            val hasContent = assistant.enableMemory || assistant.tags.isNotEmpty()
+            if (hasContent) {
+                Spacer(modifier = Modifier.height(8.dp))
+                // Non-interactive tag row with fixed height - fades to card background at right edge
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .clipToBounds()
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.wrapContentWidth(align = Alignment.Start, unbounded = true)
+                    ) {
+                        if (assistant.enableMemory) {
+                            Tag(type = TagType.SUCCESS) {
+                                Text(stringResource(R.string.assistant_page_memory_count, memories.size))
+                            }
+                        }
+                        if (assistant.tags.isNotEmpty()) {
+                            assistant.tags.fastForEach { tagId ->
+                                val tag = settings.assistantTags.find { it.id == tagId } ?: return@fastForEach
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                ) {
+                                    Text(
+                                        text = tag.name,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // Fade gradient overlay to card background color
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(width = 40.dp, height = 24.dp)
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        if (com.grexlabs.ai.ui.theme.LocalDarkMode.current) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                )
+                            )
+                    )
+                }
             }
+        }
+        // Copy button only
+        Icon(
+            imageVector = Icons.Rounded.ContentCopy,
+            contentDescription = stringResource(R.string.assistant_page_clone),
+            modifier = Modifier
+                .onClick {
+                    onCopy()
+                }
+                .size(20.dp),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+        )
+        dragHandle()
+    }
+}
 
-            ItemActionMenu(
-                actions = listOf(
-                    ItemAction(
-                        text = stringResource(R.string.assistant_page_clone),
-                        icon = HugeIcons.Copy01,
-                        onClick = onCopy,
-                    ),
-                    ItemAction(
-                        text = stringResource(R.string.assistant_page_delete),
-                        icon = HugeIcons.Delete01,
-                        destructive = true,
-                        enabled = settings.assistants.size > 1,
-                        onClick = onDelete,
-                    ),
-                )
+private fun assistantItemShape(position: ItemPosition): RoundedCornerShape {
+    return position.listItemShape()
+}
+
+@Composable
+fun AssistantTagsFilterRow(
+    settings: Settings,
+    vm: AssistantVM,
+    selectedTagIds: Set<Uuid>,
+    onUpdateSelectedTagIds: (Set<Uuid>) -> Unit
+) {
+    val tags = settings.assistantTags
+    val scrollState = rememberLazyListState()
+    val canScrollBackward by remember { derivedStateOf { scrollState.canScrollBackward } }
+    val canScrollForward by remember { derivedStateOf { scrollState.canScrollForward } }
+    
+    LazyRow(
+        state = scrollState,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawWithContent {
+                drawContent()
+                // Left edge fade (only if can scroll backward)
+                if (canScrollBackward) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            startX = 0f,
+                            endX = 24.dp.toPx()
+                        ),
+                        blendMode = BlendMode.DstOut
+                    )
+                }
+                // Right edge fade (only if can scroll forward)
+                if (canScrollForward) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, Color.Black),
+                            startX = size.width - 24.dp.toPx(),
+                            endX = size.width
+                        ),
+                        blendMode = BlendMode.DstOut
+                    )
+                }
+            }
+    ) {
+        lazyItems(tags) { tag ->
+            FilterChip(
+                selected = tag.id in selectedTagIds,
+                onClick = {
+                    val newSelection = if (tag.id in selectedTagIds) {
+                        selectedTagIds - tag.id
+                    } else {
+                        selectedTagIds + tag.id
+                    }
+                    onUpdateSelectedTagIds(newSelection)
+                },
+                label = { Text(tag.name) }
             )
         }
     }

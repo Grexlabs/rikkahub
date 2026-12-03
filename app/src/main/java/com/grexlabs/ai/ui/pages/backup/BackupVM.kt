@@ -1,30 +1,27 @@
 package com.grexlabs.ai.ui.pages.backup
 
-import android.net.Uri
 import android.util.Log
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.ai.provider.ProviderSetting
+import com.grexlabs.ai.data.ai.models.ModelMetadataResolver
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.SettingsStore
 import com.grexlabs.ai.data.datastore.WebDavConfig
-import com.grexlabs.ai.data.files.FilesManager
-import com.grexlabs.ai.data.files.saveUploadFromBytes
-import com.grexlabs.ai.data.repository.ConversationRepository
-import com.grexlabs.ai.data.sync.S3BackupItem
-import com.grexlabs.ai.data.sync.S3Sync
+import com.grexlabs.ai.data.model.Assistant
+import com.grexlabs.ai.service.workspace.WorkspaceEnvironmentManager
+import com.grexlabs.ai.data.sync.BackupContentOption
+import com.grexlabs.ai.data.sync.webdav.WebDavBackupItem
 import com.grexlabs.ai.data.sync.importer.ChatboxImporter
 import com.grexlabs.ai.data.sync.importer.CherryStudioProviderImporter
-import com.grexlabs.ai.data.sync.importer.DeepSeekImportResult
-import com.grexlabs.ai.data.sync.importer.DeepSeekMigrator
-import com.grexlabs.ai.data.sync.webdav.WebDavBackupItem
-import com.grexlabs.ai.data.sync.webdav.WebDavSync
+import com.grexlabs.ai.data.sync.WebdavSync
 import com.grexlabs.ai.utils.UiState
 import java.io.File
 
@@ -32,11 +29,10 @@ private const val TAG = "BackupVM"
 
 class BackupVM(
     private val settingsStore: SettingsStore,
-    private val webDavSync: WebDavSync,
-    private val s3Sync: S3Sync,
-    private val conversationRepository: ConversationRepository,
-    private val filesManager: FilesManager,
-    private val deepSeekMigrator: DeepSeekMigrator,
+    private val webdavSync: WebdavSync,
+    private val modelMetadataResolver: ModelMetadataResolver,
+    private val conversationRepository: com.grexlabs.ai.data.repository.ConversationRepository,
+    private val environmentManager: WorkspaceEnvironmentManager,
 ) : ViewModel() {
     val settings = settingsStore.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -45,22 +41,15 @@ class BackupVM(
     )
 
     val webDavBackupItems = MutableStateFlow<UiState<List<WebDavBackupItem>>>(UiState.Idle)
-    val s3BackupItems = MutableStateFlow<UiState<List<S3BackupItem>>>(UiState.Idle)
-    val localBackupItems = MutableStateFlow(WebDavConfig.BackupItem.entries.toList())
 
     init {
         loadBackupFileItems()
-        loadS3BackupFileItems()
     }
 
-    fun updateSettings(fn: (Settings) -> Settings) {
+    fun updateSettings(settings: Settings) {
         viewModelScope.launch {
-            settingsStore.update(fn)
+            settingsStore.update { settings }
         }
-    }
-
-    fun updateLocalBackupItems(items: List<WebDavConfig.BackupItem>) {
-        localBackupItems.value = items
     }
 
     fun loadBackupFileItems() {
@@ -69,8 +58,8 @@ class BackupVM(
                 webDavBackupItems.emit(UiState.Loading)
                 webDavBackupItems.emit(
                     value = UiState.Success(
-                        data = webDavSync.listBackupFiles(
-                            config = settings.value.webDavConfig
+                        data = webdavSync.listBackupFiles(
+                            webDavConfig = settings.value.webDavConfig
                         ).sortedByDescending { it.lastModified }
                     )
                 )
@@ -81,170 +70,123 @@ class BackupVM(
     }
 
     suspend fun testWebDav() {
-        webDavSync.testConnection(settings.value.webDavConfig)
+        webdavSync.testWebdav(settings.value.webDavConfig)
     }
 
     suspend fun backup() {
-        webDavSync.backup(settings.value.webDavConfig)
-        recordBackupTime()
+        webdavSync.backupToWebDav(settings.value.webDavConfig)
     }
 
-    suspend fun restore(item: WebDavBackupItem) {
-        webDavSync.restore(config = settings.value.webDavConfig, item = item)
+    suspend fun restore(item: WebDavBackupItem): WebdavSync.RestoreResult {
+        val result = webdavSync.restoreFromWebDav(webDavConfig = settings.value.webDavConfig, item = item)
+        environmentManager.autoRestoreWorkspaces(result.workspacesMetadata)
+        return result
     }
 
     suspend fun deleteWebDavBackupFile(item: WebDavBackupItem) {
-        webDavSync.deleteBackupFile(settings.value.webDavConfig, item)
+        webdavSync.deleteWebDavBackupFile(settings.value.webDavConfig, item)
     }
 
-    suspend fun exportToFile(): File {
-        val file = webDavSync.prepareBackupFile(
-            settings.value.webDavConfig.copy(items = localBackupItems.value)
-        )
-        recordBackupTime()
-        return file
-    }
-
-    suspend fun restoreFromLocalFile(file: File) {
-        webDavSync.restoreFromLocalFile(
-            file,
-            settings.value.webDavConfig.copy(items = localBackupItems.value),
+    suspend fun exportToFile(
+        selectedContent: Set<BackupContentOption>? = null,
+        selectedKeyIds: Set<kotlin.uuid.Uuid>? = null,
+    ): File {
+        return webdavSync.prepareBackupFile(
+            settings.value.webDavConfig.copy(items = WebDavConfig.BackupItem.entries),
+            selectedContent = selectedContent,
+            selectedKeyIds = selectedKeyIds,
         )
     }
 
-    suspend fun restoreFromChatBox(file: File): ChatboxRestoreResult = withContext(Dispatchers.IO) {
-        val currentSettings = settings.value
-        var importedConversations = 0
-        var skippedExistingConversations = 0
-        val result = ChatboxImporter.importStreaming(
-            file = file,
-            assistantId = currentSettings.assistantId,
-            providers = currentSettings.providers,
-            shouldImportConversation = { conversationId ->
-                val exists = conversationRepository.existsConversationById(conversationId)
-                if (exists) skippedExistingConversations++
-                !exists
-            },
-            saveImage = { resource ->
-                val entity = filesManager.saveUploadFromBytes(
-                    bytes = resource.bytes,
-                    displayName = resource.fileName,
-                    mimeType = resource.mimeType,
-                )
-                filesManager.getFile(entity).toUri().toString()
-            },
-            onConversation = { conversation ->
-                conversationRepository.insertConversation(conversation)
-                importedConversations++
-            }
-        )
+    suspend fun restoreFromLocalFile(file: File): WebdavSync.RestoreResult {
+        val result = webdavSync.restoreFromLocalFile(file, settings.value.webDavConfig)
+        environmentManager.autoRestoreWorkspaces(result.workspacesMetadata)
+        return result
+    }
 
-        val targetAssistantId = currentSettings.assistantId
-        settingsStore.update { latestSettings ->
-            latestSettings.copy(
-                providers = result.providers + latestSettings.providers.filterNot { existing ->
-                    result.providers.any { imported -> imported.id == existing.id }
-                },
-                assistants = latestSettings.assistants.map { assistant ->
-                    if (result.hasConversationSystemPrompt && assistant.id == targetAssistantId) {
-                        assistant.copy(allowConversationSystemPrompt = true)
-                    } else {
-                        assistant
-                    }
-                }
-            )
+    suspend fun getAssistantsSnapshot(): List<Assistant> {
+        return settingsStore.settingsFlow.first().assistants
+    }
+    
+    fun restartApp(context: android.content.Context) {
+        val packageManager = context.packageManager
+        val intent = packageManager.getLaunchIntentForPackage(context.packageName)
+        val componentName = intent?.component
+        val mainIntent = android.content.Intent.makeRestartActivityTask(componentName)
+        context.startActivity(mainIntent)
+        kotlin.system.exitProcess(0)
+    }
+
+    suspend fun restoreFromChatBox(file: File) {
+        val imported = withContext(Dispatchers.IO) {
+            ChatboxImporter.import(file)
         }
 
-        Log.i(
-            TAG,
-            "restoreFromChatBox: import ${result.providers.size} providers, " +
-                "$importedConversations conversations, skip $skippedExistingConversations existing, " +
-                "import ${result.importedImageParts} images, drop ${result.skippedImageParts} images, " +
-                "skip ${result.skippedForkMessages} fork messages and ${result.skippedSessions} sessions"
-        )
-        ChatboxRestoreResult(
-            importedProviders = result.providers.size,
-            importedConversations = importedConversations,
-            skippedExistingConversations = skippedExistingConversations,
-            importedImageParts = result.importedImageParts,
-            skippedImageParts = result.skippedImageParts,
-            skippedEmptyMessages = result.skippedEmptyMessages,
-            skippedForkMessages = result.skippedForkMessages,
-            skippedSessions = result.skippedSessions,
-        )
+        val resolvedProviders = imported.providers.map(modelMetadataResolver::applyToProvider)
+
+        if (resolvedProviders.isEmpty() && imported.conversations.isEmpty() && imported.assistants.isEmpty()) {
+            throw IllegalArgumentException("No importable data found in ChatBox export")
+        }
+
+        imported.conversations.forEach { conversation ->
+            conversationRepository.insertConversation(conversation)
+        }
+
+        Log.i(TAG, "restoreFromChatBox: import ${resolvedProviders.size} providers, ${imported.conversations.size} conversations, ${imported.assistants.size} assistants")
+        
+        settingsStore.update { current ->
+            var updated = current
+            if (resolvedProviders.isNotEmpty()) {
+                updated = updated.copy(
+                    providers = mergeImportedProviders(current.providers, resolvedProviders)
+                )
+            }
+            if (imported.assistants.isNotEmpty()) {
+                updated = updated.copy(
+                    assistants = current.assistants + imported.assistants
+                )
+            }
+            updated
+        }
     }
 
-    suspend fun restoreFromDeepSeek(uri: Uri): DeepSeekImportResult = deepSeekMigrator.import(uri)
+    suspend fun restoreFromCherryStudio(file: File) {
+        val importedProviders = withContext(Dispatchers.IO) {
+            CherryStudioProviderImporter.importProviders(file)
+        }
 
-    fun restoreFromCherryStudio(file: File) {
-        val importProviders = CherryStudioProviderImporter.importProviders(file)
+        val resolvedProviders = importedProviders.map(modelMetadataResolver::applyToProvider)
 
-        if (importProviders.isEmpty()) {
+        if (resolvedProviders.isEmpty()) {
             throw IllegalArgumentException("No importable providers found in Cherry Studio backup")
         }
 
-        Log.i(TAG, "restoreFromCherryStudio: import ${importProviders.size} providers: $importProviders")
-
-        updateSettings {
-            it.copy(
-                providers = importProviders + it.providers,
+        Log.i(TAG, "restoreFromCherryStudio: import ${resolvedProviders.size} providers: $resolvedProviders")
+        settingsStore.update { current ->
+            current.copy(
+                providers = mergeImportedProviders(current.providers, resolvedProviders)
             )
         }
     }
 
-    // S3 Backup methods
-    fun loadS3BackupFileItems() {
-        viewModelScope.launch {
-            runCatching {
-                s3BackupItems.emit(UiState.Loading)
-                s3BackupItems.emit(
-                    value = UiState.Success(
-                        data = s3Sync.listBackupFiles(
-                            config = settings.value.s3Config
-                        )
-                    )
-                )
-            }.onFailure {
-                s3BackupItems.emit(UiState.Error(it))
-            }
-        }
+    private fun mergeImportedProviders(
+        existingProviders: List<ProviderSetting>,
+        importedProviders: List<ProviderSetting>,
+    ): List<ProviderSetting> {
+        val importedKeys = importedProviders.map(::providerImportKey).toSet()
+        return importedProviders.distinctBy(::providerImportKey) +
+            existingProviders.filterNot { providerImportKey(it) in importedKeys }
     }
 
-    suspend fun testS3() {
-        s3Sync.testS3(settings.value.s3Config)
-    }
+    private fun providerImportKey(provider: ProviderSetting): String {
+        return when (provider) {
+            is ProviderSetting.OpenAI -> "openai|${provider.baseUrl}|${provider.apiKey}"
+            is ProviderSetting.Google -> "google|${provider.baseUrl}|${provider.apiKey}"
+            is ProviderSetting.Claude -> "claude|${provider.baseUrl}|${provider.apiKey}"
+            is ProviderSetting.ComfyUI -> "comfyui|${provider.baseUrl}|${provider.workflowJson.hashCode()}"
+            is ProviderSetting.LiteRtLocal -> "litert_local"
 
-    suspend fun backupToS3() {
-        s3Sync.backupToS3(settings.value.s3Config)
-        recordBackupTime()
-    }
-
-    suspend fun restoreFromS3(item: S3BackupItem) {
-        s3Sync.restoreFromS3(config = settings.value.s3Config, item = item)
-    }
-
-    suspend fun deleteS3BackupFile(item: S3BackupItem) {
-        s3Sync.deleteS3BackupFile(settings.value.s3Config, item)
-    }
-
-    private suspend fun recordBackupTime() {
-        settingsStore.update { settings ->
-            settings.copy(
-                backupReminderConfig = settings.backupReminderConfig.copy(
-                    lastBackupTime = System.currentTimeMillis()
-                )
-            )
+            is ProviderSetting.DrawFreeAai -> "draw_freeaai"
         }
     }
 }
-
-data class ChatboxRestoreResult(
-    val importedProviders: Int,
-    val importedConversations: Int,
-    val skippedExistingConversations: Int,
-    val importedImageParts: Int,
-    val skippedImageParts: Int,
-    val skippedEmptyMessages: Int,
-    val skippedForkMessages: Int,
-    val skippedSessions: Int,
-)

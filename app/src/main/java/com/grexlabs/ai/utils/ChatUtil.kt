@@ -3,29 +3,60 @@ package com.grexlabs.ai.utils
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import me.rerere.ai.ui.UIMessage
 import com.grexlabs.ai.Screen
-import com.grexlabs.ai.ui.context.Navigator
+import com.grexlabs.ai.navigation.CHAT_ROUTE_TARGET_KEY
+import com.grexlabs.ai.navigation.ChatRouteTarget
 import kotlin.uuid.Uuid
 
 private const val TAG = "ChatUtil"
 
 fun navigateToChatPage(
-    navigator: Navigator,
+    navController: NavHostController,
     chatId: Uuid = Uuid.random(),
     initText: String? = null,
     initFiles: List<Uri> = emptyList(),
+    searchQuery: String? = null,
+    persistenceMode: String? = null,
+    focusLatestMessageKey: String? = null,
     nodeId: Uuid? = null,
 ) {
     Log.i(TAG, "navigateToChatPage: navigate to $chatId")
-    navigator.clearAndNavigate(
-        Screen.Chat(
-            id = chatId.toString(),
-            text = initText,
-            files = initFiles.map { it.toString() },
-            nodeId = nodeId?.toString(),
-        )
+    val target = ChatRouteTarget(
+        id = chatId.toString(),
+        text = initText,
+        files = initFiles.map { it.toString() },
+        searchQuery = searchQuery,
+        persistenceMode = persistenceMode,
+        focusLatestMessageKey = focusLatestMessageKey,
     )
+    val isAlreadyOnChat = navController.currentBackStackEntry
+        ?.let { backStackEntry ->
+            runCatching { backStackEntry.toRoute<Screen.Chat>() }.isSuccess
+        } == true
+    if (isAlreadyOnChat) {
+        navController.currentBackStackEntry
+            ?.savedStateHandle
+            ?.set(CHAT_ROUTE_TARGET_KEY, target)
+        return
+    }
+    navController.navigate(
+        route = Screen.Chat(
+            id = target.id,
+            text = target.text,
+            files = target.files,
+            searchQuery = target.searchQuery,
+            persistenceMode = target.persistenceMode,
+            focusLatestMessageKey = target.focusLatestMessageKey,
+        ),
+    ) {
+        popUpTo(0) {
+            inclusive = true
+        }
+        launchSingleTop = true
+    }
 }
 
 fun Context.copyMessageToClipboard(message: UIMessage) {

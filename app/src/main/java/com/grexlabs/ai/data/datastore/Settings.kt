@@ -1,4 +1,8 @@
 package com.grexlabs.ai.data.datastore
+import com.grexlabs.ai.data.model.AssistantOverlayConfig
+import com.grexlabs.ai.data.model.TextSelectionConfig
+import com.grexlabs.ai.data.model.ChatStorageSettings
+import com.grexlabs.ai.data.model.Skill
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -8,6 +12,7 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.asr.ASRProviderSetting
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
 import com.grexlabs.ai.data.ai.mcp.McpServerConfig
+import com.grexlabs.ai.data.ai.prompts.DEFAULT_LEARNING_MODE_PROMPT
 import com.grexlabs.ai.data.ai.prompts.DEFAULT_OCR_PROMPT
 import com.grexlabs.ai.data.ai.prompts.DEFAULT_SUGGESTION_PROMPT
 import com.grexlabs.ai.data.ai.prompts.DEFAULT_TITLE_PROMPT
@@ -30,15 +35,23 @@ import kotlin.uuid.Uuid
 data class Settings(
     @Transient
     val init: Boolean = false,
+    val setupCompleted: Boolean = false,
     val dynamicColor: Boolean = false,
     val themeId: String = PresetThemes[0].id,
     val customThemes: List<CustomTheme> = emptyList(),
     val developerMode: Boolean = false,
+    val enableRagLogging: Boolean = false,
+    val enableWebSearch: Boolean = false,
     val displaySetting: DisplaySetting = DisplaySetting(),
     val networkSetting: NetworkSetting = NetworkSetting(),
     val favoriteModels: List<Uuid> = emptyList(),
     val chatModelId: Uuid = KILO_AUTO_FREE_MODEL_ID,
     val fastModelId: Uuid = KILO_AUTO_FREE_MODEL_ID,
+    val titleModelId: Uuid = Uuid.random(),
+    val summarizerModelId: Uuid? = null,
+    val subagentModelId: Uuid? = null,
+    val embeddingModelId: Uuid = Uuid.random(),
+    val learningModePrompt: String = DEFAULT_LEARNING_MODE_PROMPT,
     val fastModelReasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     // 记忆整理用的模型，没设置时用快速模型
     val memoryModelId: Uuid? = null,
@@ -73,12 +86,18 @@ data class Settings(
     val mediaGenerationProviders: List<MediaGenerationProviderSetting> = emptyList(),
     val ttsProviders: List<TTSProviderSetting> = DEFAULT_TTS_PROVIDERS,
     val selectedTTSProviderId: Uuid = DEFAULT_SYSTEM_TTS_ID,
+    val selectedTTSVoiceId: Uuid = DEFAULT_SYSTEM_TTS_VOICE_ID,
+    val ttsAutoplayMode: TtsAutoplayMode = TtsAutoplayMode.OFF,
     val defaultTTSPlaybackSpeed: Float = 1.0f,
     val asrProviders: List<ASRProviderSetting> = emptyList(),
     val selectedASRProviderId: Uuid? = null,
     val modeInjections: List<PromptInjection.ModeInjection> = DEFAULT_MODE_INJECTIONS,
     val lorebooks: List<Lorebook> = emptyList(),
     val quickMessages: List<QuickMessage> = emptyList(),
+    val skills: List<Skill> = emptyList(),
+    val chatStorage: ChatStorageSettings = ChatStorageSettings(),
+    val textSelectionConfig: TextSelectionConfig = TextSelectionConfig(),
+    val assistantOverlayConfig: AssistantOverlayConfig = AssistantOverlayConfig(),
     val webServerEnabled: Boolean = false,
     val webServerPort: Int = 8080,
     val webServerJwtEnabled: Boolean = false,
@@ -153,6 +172,20 @@ data class DisplaySetting(
     val showMessageJumper: Boolean = true,
     val messageJumperOnLeft: Boolean = false,
     val fontSizeRatio: Float = 1.0f,
+    val fontSettings: FontSettings = FontSettings(),
+    val enableUIHaptics: Boolean = true,
+    val reasoningPreviewEnabled: Boolean = false,
+    val checkForUpdates: Boolean = true,
+    val showContextTokenSummary: Boolean = true,
+    val showContextStacks: Boolean = false,
+    val newChatHeaderStyle: NewChatHeaderStyle = NewChatHeaderStyle.GREETING,
+    val newChatContentStyle: NewChatContentStyle = NewChatContentStyle.ACTIONS,
+    val newChatShowAvatar: Boolean = true,
+    val chatToolbarAtBottom: Boolean = false,
+    val sttReplaceModelIcon: Boolean = false,
+    val providerViewMode: ProviderViewMode = ProviderViewMode.LIST,
+    val rpStyleRules: List<RpStyleRule> = emptyList(),
+    val ttsTextFilterRules: List<TtsTextFilterRule> = emptyList(),
     val enableMessageGenerationHapticEffect: Boolean = false,
     val skipCropImage: Boolean = true,
     val enableNotificationOnMessageGeneration: Boolean = false,

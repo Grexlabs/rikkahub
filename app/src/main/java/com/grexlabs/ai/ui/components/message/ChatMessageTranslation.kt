@@ -31,8 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,15 +43,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowDown01
-import me.rerere.hugeicons.stroke.ArrowUp01
-import me.rerere.hugeicons.stroke.Cancel01
-import me.rerere.hugeicons.stroke.LanguageCircle
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Translate
 import com.grexlabs.ai.R
-import com.grexlabs.ai.ui.components.ai.TranslationLanguages
-import com.grexlabs.ai.ui.components.ai.translationLanguageName
 import com.grexlabs.ai.ui.components.richtext.MarkdownBlock
+import com.grexlabs.ai.utils.currentAppLocale
+import com.grexlabs.ai.utils.localizedDisplayLanguage
 import java.util.Locale
 
 @Composable
@@ -61,9 +60,44 @@ fun LanguageSelectionDialog(
     onClearTranslation: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
+    // 支持的语言列表
+    val languages = remember {
+        listOf(
+            Locale.Builder().setLanguage("ar").setRegion("SA").build(),
+            Locale.SIMPLIFIED_CHINESE,
+            Locale.ENGLISH,
+            Locale.TRADITIONAL_CHINESE,
+            Locale.JAPANESE,
+            Locale.KOREAN,
+            Locale.FRENCH,
+            Locale.GERMAN,
+            Locale.Builder().setLanguage("es").setRegion("ES").build(),
+            Locale.ITALIAN,
+        )
+    }
+
+    // 语言名称映射函数，原有的 locale.displayName 方法无法获取 emoji
+    @Composable
+    fun getLanguageDisplayName(locale: Locale): String {
+        return when (locale) {
+            Locale.Builder().setLanguage("ar").setRegion("SA").build() -> stringResource(R.string.language_arabic)
+            Locale.SIMPLIFIED_CHINESE -> stringResource(R.string.language_simplified_chinese)
+            Locale.ENGLISH -> stringResource(R.string.language_english)
+            Locale.TRADITIONAL_CHINESE -> stringResource(R.string.language_traditional_chinese)
+            Locale.JAPANESE -> stringResource(R.string.language_japanese)
+            Locale.KOREAN -> stringResource(R.string.language_korean)
+            Locale.FRENCH -> stringResource(R.string.language_french)
+            Locale.GERMAN -> stringResource(R.string.language_german)
+            Locale.ITALIAN -> stringResource(R.string.language_italian)
+            Locale.Builder().setLanguage("es").setRegion("ES").build() -> stringResource(R.string.language_spanish)
+            else -> locale.localizedDisplayLanguage(currentAppLocale())
+        }
+    }
+
     ModalBottomSheet(
+containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
             modifier = Modifier
@@ -83,7 +117,7 @@ fun LanguageSelectionDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(TranslationLanguages) { language ->
+                items(languages) { language ->
                     Card(
                         onClick = {
                             onLanguageSelected(language)
@@ -98,12 +132,12 @@ fun LanguageSelectionDialog(
                                 .fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = HugeIcons.LanguageCircle,
+                                imageVector = Icons.Rounded.Translate,
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp)
                             )
                             Text(
-                                text = translationLanguageName(language),
+                                text = getLanguageDisplayName(language),
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
@@ -125,7 +159,7 @@ fun LanguageSelectionDialog(
                                 .fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = HugeIcons.Cancel01,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = null,
                             )
                             Text(
@@ -166,7 +200,7 @@ fun CollapsibleTranslationText(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = HugeIcons.LanguageCircle,
+                    imageVector = Icons.Rounded.Translate,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
@@ -185,7 +219,7 @@ fun CollapsibleTranslationText(
                 modifier = Modifier.size(32.dp)
             ) {
                 Icon(
-                    imageVector = if (isCollapsed) HugeIcons.ArrowDown01 else HugeIcons.ArrowUp01,
+                    imageVector = if (isCollapsed) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
                     contentDescription = if (isCollapsed) stringResource(R.string.expand_translation) else stringResource(
                         R.string.collapse_translation
                     ),

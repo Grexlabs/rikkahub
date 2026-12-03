@@ -1,90 +1,161 @@
 package com.grexlabs.ai.ui.pages.assistant
 
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.grexlabs.ai.AppScope
+import kotlinx.coroutines.withContext
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.SettingsStore
-import com.grexlabs.ai.data.files.FilesManager
+import com.grexlabs.ai.data.deletion.DESTRUCTIVE_UNDO_WINDOW_MS
 import com.grexlabs.ai.data.model.Assistant
 import com.grexlabs.ai.data.model.Avatar
+import com.grexlabs.ai.data.repository.AppStorageRepository
+import com.grexlabs.ai.data.repository.ConversationRepository
 import com.grexlabs.ai.data.repository.MemoryRepository
-import com.grexlabs.ai.data.repository.memoryId
 import com.grexlabs.ai.service.ChatService
+
+data class AssistantDeleteImpact(
+    val conversationCount: Int,
+    val memoryCount: Int,
+)
 
 class AssistantVM(
     private val settingsStore: SettingsStore,
     private val memoryRepository: MemoryRepository,
+    private val conversationRepo: ConversationRepository,
+    private val appScope: com.grexlabs.ai.AppScope,
+    private val appStorageRepository: AppStorageRepository,
     private val chatService: ChatService,
-    private val filesManager: FilesManager,
-    private val appScope: AppScope,
 ) : ViewModel() {
     val settings: StateFlow<Settings> = settingsStore.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Settings.dummy())
+        .stateIn(viewModelScope, SharingStarted.Lazily, Settings.dummy())
 
-    fun updateSettings(fn: (Settings) -> Settings) {
+    fun updateSettings(settings: Settings) {
         viewModelScope.launch {
-            settingsStore.update(fn)
+            settingsStore.update { settings }
         }
     }
 
     fun addAssistant(assistant: Assistant) {
         viewModelScope.launch {
-            settingsStore.update { it.copy(assistants = it.assistants.plus(assistant)) }
-        }
-    }
+            val settings = settings.value
+            val newAssistant = if (assistant.name.isBlank()) {
+                assistant.copy(
+                    name = "Generical",
+                    avatar = Avatar.Resource(com.grexlabs.ai.R.drawable.default_generical_pfp),
+                    enableTimeAwareness = true,
+                    systemPrompt = """
+                        You are the best generic assistant, called {{char}}. {{char}} is a really nice guy. He doesn't use emojis though. Use the search tool when looking for factual info. You can have opinions if the user asks you for one. 
 
-    fun removeAssistant(assistant: Assistant) {
-        // 助手从列表移除后用户无法再次触发清理，放到应用级作用域里，离开页面也要跑完
-        appScope.launch {
-            // 在同一次更新里按最新列表检查，连续删除时不会把最后一个助手也删掉
-            var removed: Assistant? = null
-            settingsStore.update { settings ->
-                val target = settings.assistants.find { it.id == assistant.id }
-                if (target == null || settings.assistants.size <= 1) return@update settings
-                removed = target
-                settings.copy(assistants = settings.assistants.filter { it.id != target.id })
+                        **Context:
+                        - You are currently chatting to {{user}}
+                        - You are running on {{model_name}}
+                        - Date: {{cur_date}}
+
+                        **Additional info:
+                        - The UI supports LaTeX rendering
+                        - The user is chatting to you trough an app called LastChat
+                        - You are an AI/LLM and shouldn't hide this fact
+                    """.trimIndent()
+                )
+            } else {
+                assistant
             }
-            // 只有真的删掉了才清理关联数据
-            val target = removed ?: return@launch
-            cleanupAssistantFiles(target)
-            memoryRepository.deleteFilesOfAssistant(target.id.toString())
-            chatService.deleteConversationsOfAssistant(target.id)
-        }
-    }
-
-    private fun cleanupAssistantFiles(assistant: Assistant) {
-        val uris = buildList {
-            (assistant.avatar as? Avatar.Image)?.let { add(it.url.toUri()) }
-            assistant.background?.let { add(it.toUri()) }
-        }
-
-        if (uris.isNotEmpty()) {
-            filesManager.deleteChatFiles(uris)
-        }
-    }
-
-    fun copyAssistant(assistant: Assistant, copyMemories: Boolean = false) {
-        viewModelScope.launch {
-            val copiedAssistant = assistant.copy(
-                id = kotlin.uuid.Uuid.random(),
-                name = "${assistant.name} (Clone)",
-                avatar = if (assistant.avatar is Avatar.Image) Avatar.Dummy else assistant.avatar,
+            val seededAssistant = newAssistant.copy(
+                maxSearchResultsRetained = newAssistant.maxSearchResultsRetained ?: 10
             )
-            settingsStore.update { it.copy(assistants = it.assistants.plus(copiedAssistant)) }
-            if (copyMemories) {
-                memoryRepository.copyFiles(
-                    fromAssistantId = assistant.id.toString(),
-                    toAssistantId = copiedAssistant.id.toString(),
+            settingsStore.update {
+                settings.copy(
+                    assistants = settings.assistants.plus(seededAssistant)
                 )
             }
         }
     }
 
-    fun getMemories(assistant: Assistant) = memoryRepository.getFilesFlow(assistant.memoryId)
+    private val deletionJobs = java.util.concurrent.ConcurrentHashMap<kotlin.uuid.Uuid, kotlinx.coroutines.Job>()
+
+    suspend fun loadDeleteImpact(assistant: Assistant): AssistantDeleteImpact = withContext(Dispatchers.IO) {
+        AssistantDeleteImpact(
+            conversationCount = conversationRepo.getConversationCountOfAssistant(assistant.id),
+            memoryCount = memoryRepository.getMemoryCountOfAssistant(assistant.id.toString()),
+        )
+    }
+
+    fun removeAssistant(assistant: Assistant) {
+        // Cancel any existing job for this assistant
+        deletionJobs[assistant.id]?.cancel()
+
+        viewModelScope.launch {
+            // Optimistic update: Remove from settings immediately
+            settingsStore.update { settings ->
+                settings.copy(
+                    assistants = settings.assistants.filter { it.id != assistant.id }
+                )
+            }
+        }
+
+        // Start delayed deletion of data — same window as the undo toast.
+        val job = appScope.launch {
+            kotlinx.coroutines.delay(DESTRUCTIVE_UNDO_WINDOW_MS)
+            val conversations = conversationRepo.getConversationsOfAssistant(assistant.id).first()
+            conversations.forEach { conversation ->
+                chatService.tombstoneConversation(conversation.id)
+            }
+            memoryRepository.deleteMemoriesOfAssistant(assistant.id.toString())
+            conversationRepo.deleteConversationOfAssistant(assistant.id)
+            appStorageRepository.deleteFilesIfUnreferenced(assistant.collectMediaFileRefs())
+            deletionJobs.remove(assistant.id)
+        }
+        deletionJobs[assistant.id] = job
+    }
+
+    fun undoRemoveAssistant(assistant: Assistant): Boolean {
+        val job = deletionJobs.remove(assistant.id) ?: return false
+        job.cancel()
+
+        viewModelScope.launch {
+            // Restore to settings
+            settingsStore.update { settings ->
+                if (settings.assistants.none { it.id == assistant.id }) {
+                    settings.copy(
+                        assistants = settings.assistants.plus(assistant)
+                    )
+                } else {
+                    settings
+                }
+            }
+        }
+        return true
+    }
+
+    fun copyAssistant(assistant: Assistant) {
+        viewModelScope.launch {
+            val settings = settings.value
+            val copiedAssistant = assistant.copy(
+                id = kotlin.uuid.Uuid.random(),
+                name = "${assistant.name} (Clone)",
+                avatar = if(assistant.avatar is Avatar.Image) Avatar.Dummy else assistant.avatar,
+            )
+            settingsStore.update {
+                settings.copy(
+                    assistants = settings.assistants.plus(copiedAssistant)
+                )
+            }
+        }
+    }
+
+    fun getMemories(assistant: Assistant) =
+        memoryRepository.getMemoriesOfAssistantFlow(assistant.id.toString())
+}
+
+private fun Assistant.collectMediaFileRefs(): List<String> {
+    return buildList {
+        (avatar as? Avatar.Image)?.url?.let(::add)
+        background?.let(::add)
+    }
 }

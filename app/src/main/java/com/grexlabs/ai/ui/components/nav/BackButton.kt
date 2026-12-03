@@ -1,31 +1,33 @@
 package com.grexlabs.ai.ui.components.nav
 
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowLeft01
+import androidx.compose.ui.unit.dp
 import com.grexlabs.ai.R
 import com.grexlabs.ai.ui.context.LocalNavController
-import com.grexlabs.ai.ui.theme.CustomColors
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+
+val LocalBackButtonVisible = compositionLocalOf { true }
 
 @Composable
 fun BackButton(modifier: Modifier = Modifier) {
-    val navController = LocalNavController.current
-    FilledTonalIconButton(
-        onClick = {
-            navController.popBackStack()
-        },
-        modifier = modifier,
-        shapes = IconButtonDefaults.shapes(),
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = CustomColors.listItemColors.containerColor),
-    ) {
-        Icon(
-            imageVector = HugeIcons.ArrowLeft01,
-            contentDescription = stringResource(R.string.back)
-        )
+    if (!LocalBackButtonVisible.current) {
+        Spacer(modifier = modifier.size(48.dp))
+        return
     }
+
+    val navController = LocalNavController.current
+    val haptics = rememberPremiumHaptics()
+
+    LastChatBackButton(
+        onClick = { navController.popBackStack() },
+        contentDescription = stringResource(R.string.back),
+        modifier = modifier,
+        onHaptic = { haptics.perform(HapticPattern.Pop) },
+    )
 }

@@ -74,9 +74,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import androidx.compose.runtime.mutableStateListOf
-import androidx.navigation3.runtime.NavKey
-import com.grexlabs.ai.ui.context.Navigator
+import androidx.navigation.compose.rememberNavController
+import com.grexlabs.ai.ui.components.ui.rememberAppToasterState
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -108,7 +107,6 @@ import com.grexlabs.ai.ui.components.ui.ChainOfThought
 import com.grexlabs.ai.ui.components.ui.ChainOfThoughtScope
 import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.ui.context.LocalSettings
-import me.rerere.ui.toast.rememberToasterState
 import com.grexlabs.ai.ui.context.LocalToaster
 import com.grexlabs.ai.ui.theme.RikkahubTheme
 import com.grexlabs.ai.utils.getActivity
@@ -139,7 +137,7 @@ private enum class ChatExportAction { Save, Share }
  * 两种都是先在临时目录生成文件；保存时等用户选完位置再把文件拷过去。
  */
 @Composable
-fun ChatExportSheet(
+fun LegacyChatExportSheet(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     conversation: Conversation,
@@ -550,12 +548,11 @@ private fun ExportedChatImage(
     messages: List<UIMessage>,
     options: ExportOptions = ExportOptions()
 ) {
-    val navBackStack = remember { mutableStateListOf<NavKey>() }
-    val navigator = Navigator(navBackStack)
-    val toasterState = rememberToasterState()
+    val navController = rememberNavController()
+    val toasterState = rememberAppToasterState()
     RikkahubTheme {
         CompositionLocalProvider(
-            LocalNavController provides navigator,
+            LocalNavController provides navController,
             LocalToaster provides toasterState
         ) {
             Surface(

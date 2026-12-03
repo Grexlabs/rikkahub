@@ -13,26 +13,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import me.rerere.ai.provider.ImageEditParams
 import me.rerere.ai.provider.ImageGenerationParams
 import me.rerere.ai.provider.ProviderManager
-import me.rerere.ai.ui.ImageGenSize
+import me.rerere.ai.ui.ImageAspectRatio
 import me.rerere.ai.ui.ImageGenerationItem
-import me.rerere.common.android.appTempFolder
 import com.grexlabs.ai.data.datastore.SettingsStore
 import com.grexlabs.ai.data.datastore.findModelById
 import com.grexlabs.ai.data.datastore.findProvider
 import com.grexlabs.ai.data.db.entity.GenMediaEntity
-import com.grexlabs.ai.data.files.FilesManager
 import com.grexlabs.ai.data.repository.GenMediaRepository
+import com.grexlabs.ai.data.files.FilesManager.createImageFileFromBase64
+import com.grexlabs.ai.data.files.FilesManager.getImagesDir
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 @Serializable
 data class GeneratedImage(
@@ -43,16 +42,9 @@ data class GeneratedImage(
     val model: String
 )
 
-private fun GenMediaEntity.toGeneratedImage(filesManager: FilesManager): GeneratedImage {
-    val imagesDir = filesManager.getImagesDir()
-    val name = this.path.removePrefix("images/")
-    val file = File(imagesDir, name)
-    // 旧版本直接把含 "/" 的模型名拼进文件名，图片实际落在子目录里，而记录只存了最后一段
-    val fullPath = if (file.exists() || '/' !in modelId) {
-        file.absolutePath
-    } else {
-        File(imagesDir, "${createAt}_${modelId.substringBeforeLast('/')}/$name").absolutePath
-    }
+private fun GenMediaEntity.toGeneratedImage(context: Application): GeneratedImage {
+    val imagesDir = context.getImagesDir()
+    val fullPath = File(imagesDir, this.path.removePrefix("images/")).absolutePath
 
     return GeneratedImage(
         id = this.id,
@@ -63,15 +55,11 @@ private fun GenMediaEntity.toGeneratedImage(filesManager: FilesManager): Generat
     )
 }
 
-// 模型名可能含 "/"（如 OpenRouter 的 vendor/model），直接拼进文件名会变成子目录
-private fun String.toFileNamePart(): String = replace(Regex("""[\\/:*?"<>|]"""), "_")
-
 class ImgGenVM(
     context: Application,
     val settingsStore: SettingsStore,
     val providerManager: ProviderManager,
     val genMediaRepository: GenMediaRepository,
-    private val filesManager: FilesManager,
 ) : AndroidViewModel(context) {
     private val _prompt = MutableStateFlow("")
     val prompt: StateFlow<String> = _prompt
@@ -79,8 +67,15 @@ class ImgGenVM(
     private val _numberOfImages = MutableStateFlow(1)
     val numberOfImages: StateFlow<Int> = _numberOfImages
 
-    private val _size = MutableStateFlow(ImageGenSize.AUTO.value)
-    val size: StateFlow<String> = _size
+    private val _aspectRatio = MutableStateFlow(ImageAspectRatio.SQUARE)
+    val aspectRatio: StateFlow<ImageAspectRatio> = _aspectRatio
+
+    private val _selectedImageUri = MutableStateFlow<android.net.Uri?>(null)
+    val selectedImageUri: StateFlow<android.net.Uri?> = _selectedImageUri
+
+    /** Public http(s) image URL used for image-to-image on the free draw service. When set it wins over the picked local file. */
+    private val _sourceImageUrl = MutableStateFlow("")
+    val sourceImageUrl: StateFlow<String> = _sourceImageUrl
 
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating
@@ -92,16 +87,13 @@ class ImgGenVM(
     private val _currentGeneratedImages = MutableStateFlow<List<GeneratedImage>>(emptyList())
     val currentGeneratedImages: StateFlow<List<GeneratedImage>> = _currentGeneratedImages
 
-    private val _referenceImages = MutableStateFlow<List<String>>(emptyList())
-    val referenceImages: StateFlow<List<String>> = _referenceImages
-
     val pager = Pager(
         config = PagingConfig(pageSize = 20, enablePlaceholders = false),
         pagingSourceFactory = { genMediaRepository.getAllMedia() }
     )
     val generatedImages: Flow<PagingData<GeneratedImage>> = pager.flow
         .map { pagingData ->
-            pagingData.map { entity -> entity.toGeneratedImage(filesManager) }
+            pagingData.map { entity -> entity.toGeneratedImage(getApplication()) }
         }
         .cachedIn(viewModelScope)
 
@@ -113,35 +105,29 @@ class ImgGenVM(
         _numberOfImages.value = count.coerceIn(1, 4)
     }
 
-    fun updateSize(size: String) {
-        _size.value = size
+    fun updateAspectRatio(aspectRatio: ImageAspectRatio) {
+        _aspectRatio.value = aspectRatio
     }
 
-    fun addReferenceImages(paths: List<String>) {
-        _referenceImages.value = (_referenceImages.value + paths).distinct().take(MAX_REFERENCE_IMAGES)
+    fun setSelectedImage(uri: android.net.Uri?) {
+        _selectedImageUri.value = uri
     }
 
-    fun removeReferenceImage(path: String) {
-        _referenceImages.value = _referenceImages.value.filterNot { it == path }
-        deleteReferenceFiles(listOf(path))
+    fun clearSelectedImage() {
+        _selectedImageUri.value = null
+        _sourceImageUrl.value = ""
     }
 
-    fun clearReferenceImages() {
-        deleteReferenceFiles(_referenceImages.value)
-        _referenceImages.value = emptyList()
+    fun updateSourceImageUrl(url: String) {
+        _sourceImageUrl.value = url
     }
 
     fun clearError() {
         _error.value = null
     }
 
-    fun startNewSession() {
-        cancelJob?.cancel()
-        clearReferenceImages()
-        _prompt.value = ""
+    fun clearGeneratedImages() {
         _currentGeneratedImages.value = emptyList()
-        _error.value = null
-        _isGenerating.value = false
     }
 
     fun generateImage() {
@@ -153,31 +139,62 @@ class ImgGenVM(
                 _error.value = null
                 _currentGeneratedImages.value = emptyList()
 
-                val settings = settingsStore.awaitLoaded()
+                val settings = settingsStore.settingsFlow.first()
                 val model = settings.findModelById(settings.imageGenerationModelId)
                     ?: throw IllegalStateException("No model selected")
 
                 val provider = model.findProvider(settings.providers)
                     ?: throw IllegalStateException("Provider not found")
 
-                val requestPrompt = _prompt.value
-                val params = ImageGenerationParams(
-                    model = model,
-                    prompt = requestPrompt,
-                    numOfImages = _numberOfImages.value,
-                    size = _size.value,
-                    customHeaders = model.customHeaders,
-                    customBody = model.customBodies
-                )
+                val providerSetting = settings.providers.find { it.id == provider.id }
+                    ?: throw IllegalStateException("Provider setting not found")
 
-                val images = providerManager.getProviderByType(provider)
-                    .generateImage(provider, params)
+                // Check image generation method
+                val method = model.imageGenerationMethod 
+                    ?: me.rerere.ai.provider.ImageGenerationMethod.DIFFUSION // Default to diffusion for backward compatibility
 
-                collectImageGeneration(
-                    images = images,
-                    prompt = requestPrompt,
-                    modelName = model.displayName,
-                )
+                val items = when (method) {
+                    me.rerere.ai.provider.ImageGenerationMethod.MULTIMODAL -> {
+                        // Use chat/text generation API for multimodal models
+                        generateImageViaChat(model, providerSetting, provider)
+                    }
+                    me.rerere.ai.provider.ImageGenerationMethod.DIFFUSION -> {
+                        // Use dedicated image generation API
+                        val params = ImageGenerationParams(
+                            model = model,
+                            prompt = _prompt.value,
+                            numOfImages = _numberOfImages.value,
+                            aspectRatio = _aspectRatio.value,
+                            customHeaders = model.customHeaders,
+                            customBody = model.customBodies,
+                            inputImages = readSelectedImageInputs(requiresPublicUrl = true),
+                        )
+                        val result = providerManager.getProviderByType(provider)
+                            .generateImage(providerSetting, params)
+                        result.items
+                    }
+                }
+
+                val newImages = mutableListOf<GeneratedImage>()
+
+                items.forEachIndexed { index, item ->
+                    val imageFile = saveImageToStorage(
+                        item = item,
+                        prompt = _prompt.value,
+                        modelName = model.displayName,
+                        index = index
+                    )
+                    val generatedImage = GeneratedImage(
+                        id = 0, // Will be updated after database insertion
+                        prompt = _prompt.value,
+                        filePath = imageFile.absolutePath,
+                        timestamp = System.currentTimeMillis(),
+                        model = model.displayName
+                    )
+                    newImages.add(generatedImage)
+                }
+
+                _currentGeneratedImages.value = newImages
             } catch (e: Exception) {
                 if(e is CancellationException) return@launch
                 Log.e(TAG, "Failed to generate image", e)
@@ -188,139 +205,146 @@ class ImgGenVM(
         }
     }
 
-    fun editImage() {
-        if (prompt.value.isBlank() || referenceImages.value.isEmpty()) return
-        cancelJob?.cancel()
-        cancelJob = viewModelScope.launch {
-            try {
-                _isGenerating.value = true
-                _error.value = null
-                _currentGeneratedImages.value = emptyList()
-
-                val settings = settingsStore.awaitLoaded()
-                val model = settings.findModelById(settings.imageGenerationModelId)
-                    ?: throw IllegalStateException("No model selected")
-
-                val provider = model.findProvider(settings.providers)
-                    ?: throw IllegalStateException("Provider not found")
-
-                val requestPrompt = _prompt.value
-                val sourceImages = _referenceImages.value
-                val params = ImageEditParams(
-                    model = model,
-                    prompt = requestPrompt,
-                    images = sourceImages,
-                    numOfImages = _numberOfImages.value,
-                    size = _size.value,
-                    customHeaders = model.customHeaders,
-                    customBody = model.customBodies
-                )
-
-                val images = providerManager.getProviderByType(provider)
-                    .editImage(provider, params)
-
-                collectImageGeneration(
-                    images = images,
-                    prompt = requestPrompt,
-                    modelName = model.displayName,
-                    type = GenMediaEntity.TYPE_IMAGE_EDIT,
-                    sourcePaths = sourceImages.joinToString("\n"),
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) return@launch
-                Log.e(TAG, "Failed to edit image", e)
-                _error.value = e.message ?: "Unknown error occurred"
-            } finally {
-                _isGenerating.value = false
+    /**
+     * Reads the optional i2i source image (empty when none selected). A public http(s) URL
+     * wins over the picked file. Free diffusion services can only read public URLs, so the
+     * picked image is uploaded to a free public host first and only falls back to an inline
+     * data URL when the upload is not possible.
+     */
+    private suspend fun readSelectedImageInputs(requiresPublicUrl: Boolean = false): List<String> {
+        val url = _sourceImageUrl.value.trim()
+        if (url.isNotBlank()) return listOf(url)
+        val uri = _selectedImageUri.value ?: return emptyList()
+        return try {
+            val resolver = getApplication<Application>().contentResolver
+            val inputStream = resolver.openInputStream(uri)
+            val bytes = inputStream?.readBytes()
+            inputStream?.close()
+            if (bytes == null) {
+                emptyList()
+            } else {
+                val mimeType = resolver.getType(uri) ?: "image/jpeg"
+                if (requiresPublicUrl) {
+                    val file = java.io.File(
+                        getApplication<Application>().cacheDir,
+                        "imggen_source_${System.currentTimeMillis()}.${mimeType.substringAfterLast('/', "jpg")}",
+                    )
+                    file.writeBytes(bytes)
+                    val hosted = com.grexlabs.ai.data.ai.tools.FreeImageHost.uploadImage(file)
+                    file.delete()
+                    if (hosted != null) {
+                        return listOf(hosted)
+                    }
+                }
+                listOf("data:$mimeType;base64,${base64Encode(bytes)}")
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read selected image", e)
+            emptyList()
         }
     }
+
+    /**
+     * Generate image via chat/text generation API for multimodal models
+     * These models (like Gemini 2.0 Flash, GPT-4o) output images as part of chat completions
+     */
+    private suspend fun generateImageViaChat(
+        model: me.rerere.ai.provider.Model,
+        providerSetting: me.rerere.ai.provider.ProviderSetting,
+        provider: me.rerere.ai.provider.ProviderSetting
+    ): List<me.rerere.ai.ui.ImageGenerationItem> {
+        // Ensure model has IMAGE in outputModalities for multimodal generation
+        val modelWithImageOutput = model.copy(
+            outputModalities = model.outputModalities + me.rerere.ai.provider.Modality.IMAGE
+        )
+
+        val params = me.rerere.ai.provider.TextGenerationParams(
+            model = modelWithImageOutput,
+            temperature = null,
+            topP = null,
+            maxTokens = null,
+            tools = emptyList(),
+            thinkingBudget = null,
+            customHeaders = model.customHeaders,
+            customBody = model.customBodies
+        )
+
+        // Create a user message with prompt and optional image
+        val parts = mutableListOf<me.rerere.ai.ui.UIMessagePart>(
+            me.rerere.ai.ui.UIMessagePart.Text(_prompt.value)
+        )
+        
+        _selectedImageUri.value?.let { uri ->
+            try {
+                val inputStream = getApplication<Application>().contentResolver.openInputStream(uri)
+                val bytes = inputStream?.readBytes()
+                inputStream?.close()
+                
+                if (bytes != null) {
+                    val base64 = base64Encode(bytes)
+                    // Determine mime type
+                    val mimeType = getApplication<Application>().contentResolver.getType(uri) ?: "image/jpeg"
+                    val url = "data:$mimeType;base64,$base64"
+                    
+                    parts.add(0, me.rerere.ai.ui.UIMessagePart.Image(url = url))
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read selected image", e)
+            }
+        }
+
+        val messages = listOf(
+            me.rerere.ai.ui.UIMessage(
+                role = me.rerere.ai.core.MessageRole.USER,
+                parts = parts
+            )
+        )
+
+        // Use non-streaming text generation
+        val result = providerManager.getProviderByType(provider)
+            .generateText(providerSetting, messages, params)
+
+        // Extract images from the response
+        val images = mutableListOf<me.rerere.ai.ui.ImageGenerationItem>()
+        result.choices.forEach { choice ->
+            choice.message?.parts?.forEach { part ->
+                if (part is me.rerere.ai.ui.UIMessagePart.Image) {
+                    images.add(
+                        me.rerere.ai.ui.ImageGenerationItem(
+                            data = part.url, // Base64 encoded image data
+                            mimeType = "image/png"
+                        )
+                    )
+                }
+            }
+        }
+
+        if (images.isEmpty()) {
+            throw IllegalStateException("No images generated. The model may not support image output or the prompt was rejected.")
+        }
+
+        return images
+    }
+
 
     fun cancelGeneration() {
         cancelJob?.cancel()
-    }
-
-    private suspend fun collectImageGeneration(
-        images: Flow<ImageGenerationItem>,
-        prompt: String,
-        modelName: String,
-        type: String = GenMediaEntity.TYPE_IMAGE_GENERATION,
-        sourcePaths: String? = null,
-    ) {
-        val finalImages = mutableListOf<GeneratedImage>()
-        var previewFile: File? = null
-        var finalIndex = 0
-
-        images.collect { item ->
-            if (item.partial) {
-                previewFile?.delete()
-                val imageFile = saveImagePreview(
-                    item = item,
-                    modelName = modelName,
-                    index = item.partialImageIndex ?: finalIndex,
-                )
-                previewFile = imageFile
-                _currentGeneratedImages.value = finalImages + GeneratedImage(
-                    id = 0,
-                    prompt = prompt,
-                    filePath = imageFile.absolutePath,
-                    timestamp = System.currentTimeMillis(),
-                    model = modelName
-                )
-            } else {
-                previewFile?.delete()
-                previewFile = null
-                val imageFile = saveImageToStorage(
-                    item = item,
-                    prompt = prompt,
-                    modelName = modelName,
-                    index = finalIndex,
-                    type = type,
-                    sourcePaths = sourcePaths,
-                )
-                finalImages.add(
-                    GeneratedImage(
-                        id = 0, // Will be updated after database insertion
-                        prompt = prompt,
-                        filePath = imageFile.absolutePath,
-                        timestamp = System.currentTimeMillis(),
-                        model = modelName
-                    )
-                )
-                finalIndex++
-                _currentGeneratedImages.value = finalImages.toList()
-            }
-        }
-    }
-
-    private fun saveImagePreview(
-        item: ImageGenerationItem,
-        modelName: String,
-        index: Int,
-    ): File {
-        val timestamp = System.currentTimeMillis()
-        val imageFile = File(
-            getApplication<Application>().appTempFolder,
-            "imggen_${timestamp}_${modelName.toFileNamePart()}_$index.png"
-        )
-        return filesManager.createImageFileFromBase64(item.data, imageFile.absolutePath)
     }
 
     private suspend fun saveImageToStorage(
         item: ImageGenerationItem,
         prompt: String,
         modelName: String,
-        index: Int,
-        type: String = GenMediaEntity.TYPE_IMAGE_GENERATION,
-        sourcePaths: String? = null,
+        index: Int
     ): File {
-        val imagesDir = filesManager.getImagesDir()
+        val context = getApplication<Application>()
+        val imagesDir = context.getImagesDir()
 
         val timestamp = System.currentTimeMillis()
-        val filename = "${timestamp}_${modelName.toFileNamePart()}_$index.png"
+        val filename = "${timestamp}_${modelName}_$index.png"
         val imageFile = File(imagesDir, filename)
 
-        val createdFile = filesManager.createImageFileFromBase64(item.data, imageFile.absolutePath)
+        val createdFile = context.createImageFileFromBase64(item.data, imageFile.absolutePath)
 
         // Save to database with relative path
         val relativePath = "images/${imageFile.name}"
@@ -328,9 +352,7 @@ class ImgGenVM(
             path = relativePath,
             modelId = modelName,
             prompt = prompt,
-            createAt = timestamp,
-            type = type,
-            sourcePaths = sourcePaths,
+            createAt = timestamp
         )
         genMediaRepository.insertMedia(entity)
 
@@ -355,36 +377,10 @@ class ImgGenVM(
         }
     }
 
-    suspend fun deleteImages(images: List<GeneratedImage>): List<GeneratedImage> =
-        withContext(Dispatchers.IO) {
-            images.filter { image ->
-                try {
-                    val file = File(image.filePath)
-                    check(!file.exists() || file.delete()) { "Failed to delete image file" }
-                    genMediaRepository.deleteMedia(image.id)
-                    false
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to delete image ${image.id}", e)
-                    true
-                }
-            }
-        }
-
-    private fun deleteReferenceFiles(paths: List<String>) {
-        viewModelScope.launch {
-            paths.forEach { path ->
-                val file = File(path)
-                if (file.exists()) {
-                    file.delete()
-                }
-            }
-        }
-    }
-
     companion object {
         private const val TAG = "ImgGenVM"
-        private const val MAX_REFERENCE_IMAGES = 16
     }
 }
+
+@OptIn(ExperimentalEncodingApi::class)
+private fun base64Encode(bytes: ByteArray): String = Base64.encode(bytes)

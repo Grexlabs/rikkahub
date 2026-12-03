@@ -12,16 +12,16 @@ import com.grexlabs.ai.data.model.Assistant
 @Composable
 fun rememberAssistantState(
     settings: Settings,
-    onSelectAssistant: (Assistant) -> Unit
+    onUpdateSettings: (Settings) -> Unit
 ): AssistantState {
-    return remember(settings, onSelectAssistant) {
-        AssistantState(settings, onSelectAssistant)
+    return remember(settings, onUpdateSettings) {
+        AssistantState(settings, onUpdateSettings)
     }
 }
 
 class AssistantState(
     private val settings: Settings,
-    private val onSelectAssistant: (Assistant) -> Unit
+    private val onUpdateSettings: (Settings) -> Unit
 ) {
     private var _currentAssistant by mutableStateOf(
         settings.getCurrentAssistant()
@@ -29,6 +29,10 @@ class AssistantState(
     val currentAssistant get() = _currentAssistant
 
     fun setSelectAssistant(assistant: Assistant) {
-        onSelectAssistant(assistant)
+        onUpdateSettings(
+            settings.copy(
+                assistantId = assistant.id
+            )
+        )
     }
 }

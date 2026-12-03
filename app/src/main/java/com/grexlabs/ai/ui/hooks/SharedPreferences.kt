@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -14,6 +14,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+
 
 @Composable
 fun rememberSharedPreferenceString(
@@ -27,11 +28,10 @@ fun rememberSharedPreferenceString(
     val stateFlow =
         remember(keyForString, defaultValue) { prefs.getStringFlowForKey(keyForString, defaultValue) }
     val state by stateFlow.collectAsStateWithLifecycle(prefs.getString(keyForString, defaultValue))
-    val currentState = rememberUpdatedState(state)
     return remember {
         object : MutableState<String?> {
             override var value: String?
-                get() = currentState.value
+                get() = state
                 set(value) {
                     prefs.edit { putString(keyForString, value) }
                 }
@@ -54,11 +54,10 @@ fun rememberSharedPreferenceBoolean(
     val stateFlow =
         remember(keyForBoolean, defaultValue) { prefs.getBooleanFlowForKey(keyForBoolean, defaultValue) }
     val state by stateFlow.collectAsStateWithLifecycle(prefs.getBoolean(keyForBoolean, defaultValue))
-    val currentState = rememberUpdatedState(state)
     return remember {
         object : MutableState<Boolean> {
             override var value: Boolean
-                get() = currentState.value
+                get() = state
                 set(value) {
                     prefs.edit { putBoolean(keyForBoolean, value) }
                 }
@@ -126,3 +125,15 @@ fun SharedPreferences.getBooleanFlowForKey(keyForBoolean: String, defaultValue: 
         }
         awaitClose { unregisterOnSharedPreferenceChangeListener(listener) }
     }.buffer(Channel.UNLIMITED) // so trySend never fails
+
+/**
+ * Font settings hook - retrieves font settings from display settings
+ */
+@Composable
+fun rememberFontSettings(): com.grexlabs.ai.data.datastore.FontSettings {
+    val settingsStore: com.grexlabs.ai.data.datastore.SettingsStore = org.koin.compose.koinInject()
+    val settings by settingsStore.settingsFlow.collectAsState(initial = com.grexlabs.ai.data.datastore.Settings.dummy())
+    return settings.displaySetting.fontSettings
+}
+
+

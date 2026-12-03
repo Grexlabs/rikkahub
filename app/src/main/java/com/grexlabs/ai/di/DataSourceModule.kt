@@ -129,6 +129,12 @@ val dataSourceModule = module {
         get<AppDatabase>().usageRecordDao()
     }
 
+    single { get<AppDatabase>().chatEpisodeDao() }
+    single { get<AppDatabase>().embeddingCacheDao() }
+    single { get<AppDatabase>().usageStatsDao() }
+    single { get<AppDatabase>().chatAttachmentDao() }
+    single { get<AppDatabase>().conversationAttachmentRefDao() }
+
     single {
         UsageRecorder(dao = get(), scope = get<AppScope>())
     }

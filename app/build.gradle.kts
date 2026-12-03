@@ -171,6 +171,10 @@ tasks.register("buildAll") {
     description = "Build GitHub APK and Play AAB"
 }
 
+tasks.named("preBuild") {
+    dependsOn(":speech:downloadSherpaOnnxAar")
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -225,6 +229,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.material3.adaptive.navigation3)
 
+    // Navigation 2 (ported UI)
+    implementation(libs.androidx.navigation.compose)
+
     // Firebase
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
@@ -232,6 +239,9 @@ dependencies {
 
     // DataStore
     implementation(libs.androidx.datastore.preferences)
+
+    // Security - EncryptedSharedPreferences for API keys
+    implementation(libs.androidx.security.crypto)
 
     // EXIF orientation for picked images
     implementation(libs.androidx.exifinterface)
@@ -252,6 +262,9 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.compose)
     implementation(libs.koin.androidx.workmanager)
+
+    // jetbrains markdown parser
+    implementation(libs.jetbrains.markdown)
 
     // okhttp
     implementation(libs.okhttp)
@@ -290,6 +303,14 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.compose)
 
+    // quickie (qrcode scanner)
+    implementation(libs.quickie.bundled)
+
+    // WebDav
+    implementation(libs.dav4jvm) {
+        exclude(group = "org.ogce", module = "xpp3")
+    }
+
     // Room
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -325,8 +346,24 @@ dependencies {
     implementation(libs.bettertext.latex)
     implementation(libs.bettertext.highlight)
 
+    // JLatexMath (ported UI LatexText.kt uses ru.noties.jlatexmath)
+    // https://github.com/rikkahub/jlatexmath-android
+    implementation(libs.jlatexmath)
+    implementation(libs.jlatexmath.font.greek)
+    implementation(libs.jlatexmath.font.cyrillic)
+
     // mcp
     implementation(libs.modelcontextprotocol.kotlin.sdk)
+
+    // QuickJS wrapper (wang.harlon) for highlight — coexists with dokar3 quickjs-kt
+    implementation(libs.quickjs.wrapper)
+
+    // LiteRT-LM on-device inference (Google AI Edge)
+    implementation(libs.litertlm.android)
+    // AI Edge RAG — on-device text embedding
+    implementation(libs.localagents.rag) {
+        exclude(group = "org.json", module = "json")
+    }
 
     // jmDNS (mDNS/Bonjour for .local hostname)
     implementation(libs.jmdns)
@@ -351,6 +388,9 @@ dependencies {
     implementation(project(":workspace"))
     implementation(project(":terminal"))
     implementation(project(":oauth"))
+    // sherpa-onnx AAR must be provided at the app level because :speech uses compileOnly
+    // (AGP forbids direct local AAR deps inside library modules)
+    implementation(files(rootProject.file("speech/build/sherpa/sherpa-onnx-1.13.4.aar")))
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
 
     // Leak Canary

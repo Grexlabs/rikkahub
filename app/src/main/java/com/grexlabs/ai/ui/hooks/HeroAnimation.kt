@@ -1,45 +1,57 @@
 package com.grexlabs.ai.ui.hooks
 
-import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.ContentScale
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.compose.ui.geometry.Rect
+import com.grexlabs.ai.ui.context.LocalAnimatedVisibilityScope
+import com.grexlabs.ai.ui.context.LocalInnerAnimatedVisibilityScope
 import com.grexlabs.ai.ui.context.LocalSharedTransitionScope
 
+// Smooth spring-based bounds transform for seamless size and position animations
+private val HeroBoundsTransform = BoundsTransform { _: Rect, _: Rect ->
+    spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
+}
+
+/**
+ * Hero animation for outer NavHost transitions (e.g., List → Detail page)
+ * Animates both position and size smoothly between screens.
+ */
 @Composable
 fun Modifier.heroAnimation(
     key: Any,
 ): Modifier {
     val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalNavAnimatedContentScope.current
+    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
     return with(sharedTransitionScope) {
         this@heroAnimation.sharedElement(
             sharedContentState = rememberSharedContentState(key),
-            animatedVisibilityScope = animatedVisibilityScope
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = HeroBoundsTransform
         )
     }
 }
 
 /**
- * 容器变换：同一个 key 的两个容器（比如列表项和它打开的整页）在页面切换时互相展开、收回，内容交叉淡入淡出。
- * 两边都按宽度缩放、顶部对齐，不会在动画的每一帧重新测量整页。
+ * Hero animation for inner NavHost transitions (e.g., Detail Home → Detail SubPage)
+ * Returns unmodified if inner scope is not available.
  */
 @Composable
-fun Modifier.heroContainer(
+fun Modifier.heroAnimationInner(
     key: Any,
-    shape: Shape,
 ): Modifier {
     val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalNavAnimatedContentScope.current
+    val innerScope = LocalInnerAnimatedVisibilityScope.current ?: return this
     return with(sharedTransitionScope) {
-        this@heroContainer.sharedBounds(
+        this@heroAnimationInner.sharedElement(
             sharedContentState = rememberSharedContentState(key),
-            animatedVisibilityScope = animatedVisibilityScope,
-            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
-            clipInOverlayDuringTransition = OverlayClip(shape),
+            animatedVisibilityScope = innerScope,
+            boundsTransform = HeroBoundsTransform
         )
     }
 }

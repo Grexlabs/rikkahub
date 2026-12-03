@@ -3,30 +3,64 @@ package com.grexlabs.ai.ui.hooks
 import android.net.Uri
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessagePart
 import kotlin.uuid.Uuid
 
+@Composable
+fun rememberChatInputState(
+    textContent: String = "",
+    message: List<UIMessagePart> = emptyList(),
+    loading: Boolean = false,
+): ChatInputState {
+    return remember(textContent, message, loading) {
+        ChatInputState().apply {
+            this.textContent.setTextAndPlaceCursorAtEnd(textContent)
+            this.messageContent = message
+            this.loading = loading
+        }
+    }
+}
+
 class ChatInputState {
     val textContent = TextFieldState()
-    var messageContent by mutableStateOf(listOf<UIMessagePart>())
-    var editingMessage by mutableStateOf<Uuid?>(null)
+    var messageContent: List<UIMessagePart>
+        get() = pendingAttachments.map { it.part }
+        set(value) {
+            pendingAttachments = reconcileAttachments(
+                previousAttachments = pendingAttachments,
+                nextContent = value,
+            )
+        }
 
-    /** 编辑中的消息允许改思考内容时不为 null，见 [setContents] */
-    var editingReasoning by mutableStateOf<TextFieldState?>(null)
+    var pendingAttachments by mutableStateOf(listOf<ChatInputAttachment>())
         private set
-    private var editingParts: List<UIMessagePart>? = null
-    private var editingAttachmentUrls: Set<String> = emptySet()
+    var editingMessage by mutableStateOf<Uuid?>(null)
+    var loading by mutableStateOf(false)
+    /**
+     * Bumped by [clearInput] so in-flight STT final results cannot rewrite the composer
+     * after a successful send.
+     */
+    var sttCommitEpoch by mutableIntStateOf(0)
+        private set
+    
+    // FocusRequester for the text field - allows external focus requests
+    val focusRequester = FocusRequester()
 
     fun clearInput() {
         textContent.setTextAndPlaceCursorAtEnd("")
-        messageContent = emptyList()
+        setMessageContentWithIds(emptyList(), emptyList())
         editingMessage = null
-        editingReasoning = null
-        editingParts = null
-        editingAttachmentUrls = emptySet()
+        sttCommitEpoch++
     }
 
     fun isEditing() = editingMessage != null
@@ -34,146 +68,139 @@ class ChatInputState {
     fun setMessageText(text: String) {
         textContent.setTextAndPlaceCursorAtEnd(text)
     }
-
-    // 追加到已有文本之后；已有内容且不以换行结尾时自动补一个换行
-    fun appendText(content: String) {
-        val current = textContent.text.toString()
-        val text = when {
-            current.isBlank() -> content
-            current.endsWith('\n') -> current + content
-            else -> current + "\n" + content
-        }
+    
+    /**
+     * Sets message text and requests focus on the text field.
+     * Use this when setting text from templates to show keyboard.
+     */
+    fun setMessageTextAndFocus(text: String, scope: CoroutineScope) {
         textContent.setTextAndPlaceCursorAtEnd(text)
+        // Request focus with a small delay to ensure the UI has updated
+        scope.launch {
+            delay(50)
+            try {
+                focusRequester.requestFocus()
+            } catch (e: Exception) {
+                // Focus requester may not be attached yet
+            }
+        }
+    }
+
+    fun appendText(content: String) {
+        textContent.setTextAndPlaceCursorAtEnd(textContent.text.toString() + content)
     }
 
     fun setContents(contents: List<UIMessagePart>) {
-        val lastTextIndex = contents.indexOfLast { it is UIMessagePart.Text }
-        val text = if (lastTextIndex >= 0) {
-            (contents[lastTextIndex] as UIMessagePart.Text).text
-        } else {
-            ""
-        }
+        val text = contents.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
         textContent.setTextAndPlaceCursorAtEnd(text)
-        val reasoning = contents.editableReasoningOrNull()
-        editingReasoning = reasoning?.let { TextFieldState(it.reasoning) }
-        messageContent = contents.filter { it !is UIMessagePart.Text && (reasoning == null || it !is UIMessagePart.Reasoning) }
-        editingParts = contents
-        editingAttachmentUrls = contents.mapNotNull { it.attachmentUrlOrNull() }.toSet()
+        setMessageContentWithIds(contents.filter { it.isEditableAttachment() })
     }
 
     fun getContents(): List<UIMessagePart> {
-        val text = textContent.text.toString()
-        if (isEditing()) {
-            val originalParts = editingParts
-            if (originalParts != null) {
-                val editedTextIndex = originalParts.indexOfLast { it is UIMessagePart.Text }
-                val remainingAttachments = messageContent.toMutableList()
-                val merged = mutableListOf<UIMessagePart>()
-
-                originalParts.forEachIndexed { index, part ->
-                    when {
-                        index == editedTextIndex -> {
-                            if (text.isNotBlank()) {
-                                merged.add(UIMessagePart.Text(text))
-                            }
-                        }
-
-                        part is UIMessagePart.Text -> {
-                            if (part.text.isNotBlank()) {
-                                merged.add(part)
-                            }
-                        }
-
-                        part is UIMessagePart.Reasoning && editingReasoning != null -> {
-                            val reasoning = editingReasoning!!.text.toString()
-                            if (reasoning.isNotBlank()) {
-                                merged.add(part.copy(reasoning = reasoning))
-                            }
-                        }
-
-                        else -> {
-                            val currentIndex = remainingAttachments.indexOf(part)
-                            if (currentIndex >= 0) {
-                                merged.add(remainingAttachments.removeAt(currentIndex))
-                            }
-                        }
-                    }
-                }
-                if (editedTextIndex < 0 && text.isNotBlank()) {
-                    merged.add(0, UIMessagePart.Text(text))
-                }
-                // Newly added attachments are appended in insertion order.
-                merged.addAll(remainingAttachments)
-                return merged
-            }
-            return if (text.isBlank()) messageContent else listOf(UIMessagePart.Text(text)) + messageContent
-        }
-        return if (text.isBlank()) messageContent else listOf(UIMessagePart.Text(text)) + messageContent
+        return listOf(UIMessagePart.Text(textContent.text.toString())) + messageContent
     }
 
     fun isEmpty(): Boolean {
-        return textContent.text.isBlank() && messageContent.isEmpty()
+        return textContent.text.isEmpty() && messageContent.isEmpty()
     }
 
     fun addImages(uris: List<Uri>) {
-        val newMessage = messageContent.toMutableList()
-        uris.forEach { uri ->
-            newMessage.add(UIMessagePart.Image(uri.toString()))
-        }
-        messageContent = newMessage
+        addAttachments(uris.map { uri -> UIMessagePart.Image(uri.toString()) })
     }
 
     fun addVideos(uris: List<Uri>) {
-        val newMessage = messageContent.toMutableList()
-        uris.forEach { uri ->
-            newMessage.add(UIMessagePart.Video(uri.toString()))
-        }
-        messageContent = newMessage
+        addAttachments(uris.map { uri -> UIMessagePart.Video(uri.toString()) })
     }
 
     fun addAudios(uris: List<Uri>) {
-        val newMessage = messageContent.toMutableList()
-        uris.forEach { uri ->
-            newMessage.add(UIMessagePart.Audio(uri.toString()))
-        }
-        messageContent = newMessage
+        addAttachments(uris.map { uri -> UIMessagePart.Audio(uri.toString()) })
     }
 
     fun addFiles(uris: List<UIMessagePart.Document>) {
-        val newMessage = messageContent.toMutableList()
-        uris.forEach {
-            newMessage.add(it)
+        addAttachments(uris)
+    }
+
+    /** Adds already imported media parts (audio / video) to the composer. */
+    fun addMediaParts(parts: List<UIMessagePart>) {
+        addAttachments(parts)
+    }
+
+    fun replaceAttachment(instanceId: String, part: UIMessagePart): UIMessagePart? {
+        val index = pendingAttachments.indexOfFirst { it.id == instanceId }
+        if (index < 0) return null
+        val previousPart = pendingAttachments[index].part
+        pendingAttachments = pendingAttachments.toMutableList().apply {
+            set(index, ChatInputAttachment(id = instanceId, part = part))
         }
-        messageContent = newMessage
+        return previousPart
     }
 
-    /**
-     * 仅删除当前输入组件临时新增的本地文件。
-     * 编辑历史消息时，原有附件不在这里删除，由会话层统一做差异清理。
-     */
-    fun shouldDeleteFileOnRemove(part: UIMessagePart): Boolean {
-        val url = part.attachmentUrlOrNull() ?: return false
-        if (!url.startsWith("file:")) return false
-        return !isEditing() || url !in editingAttachmentUrls
-    }
-
-    /**
-     * 只有一段思考加正文的消息才允许改思考内容。
-     * 带 metadata 的思考（Claude/Gemini 签名、OpenAI 加密内容等）回传时要和原文对得上，改了会失效或被拒，不允许编辑。
-     */
-    private fun List<UIMessagePart>.editableReasoningOrNull(): UIMessagePart.Reasoning? {
-        if (!all { it is UIMessagePart.Text || it is UIMessagePart.Reasoning }) return null
-        val reasoning = filterIsInstance<UIMessagePart.Reasoning>().singleOrNull() ?: return null
-        return reasoning.takeIf { it.metadata.isNullOrEmpty() }
-    }
-
-    private fun UIMessagePart.attachmentUrlOrNull(): String? {
-        return when (this) {
-            is UIMessagePart.Image -> this.url
-            is UIMessagePart.Video -> this.url
-            is UIMessagePart.Audio -> this.url
-            is UIMessagePart.Document -> this.url
-            else -> null
+    fun removeAttachment(instanceId: String): UIMessagePart? {
+        val index = pendingAttachments.indexOfFirst { it.id == instanceId }
+        if (index < 0) return null
+        val removedPart = pendingAttachments[index].part
+        pendingAttachments = pendingAttachments.toMutableList().apply {
+            removeAt(index)
         }
+        return removedPart
+    }
+
+    private fun addAttachments(parts: List<UIMessagePart>) {
+        if (parts.isEmpty()) return
+        pendingAttachments = pendingAttachments + parts.map { part ->
+            ChatInputAttachment(id = newAttachmentInstanceId(), part = part)
+        }
+    }
+
+    private fun setMessageContentWithIds(
+        parts: List<UIMessagePart>,
+        ids: List<String> = List(parts.size) { newAttachmentInstanceId() },
+    ) {
+        pendingAttachments = parts.mapIndexed { index, part ->
+            ChatInputAttachment(
+                id = ids.getOrNull(index) ?: newAttachmentInstanceId(),
+                part = part,
+            )
+        }
+    }
+
+    private fun reconcileAttachments(
+        previousAttachments: List<ChatInputAttachment>,
+        nextContent: List<UIMessagePart>,
+    ): List<ChatInputAttachment> {
+        val usedPreviousIndexes = mutableSetOf<Int>()
+        return nextContent.mapIndexed { index, part ->
+            if (previousAttachments.getOrNull(index)?.part == part) {
+                usedPreviousIndexes += index
+                previousAttachments[index].copy(part = part)
+            } else {
+                val matchedIndex = previousAttachments.indices.firstOrNull { previousIndex ->
+                    previousIndex !in usedPreviousIndexes &&
+                        previousAttachments[previousIndex].part == part
+                }
+                if (matchedIndex != null) {
+                    usedPreviousIndexes += matchedIndex
+                    previousAttachments[matchedIndex].copy(part = part)
+                } else {
+                    ChatInputAttachment(id = newAttachmentInstanceId(), part = part)
+                }
+            }
+        }
+    }
+
+    private fun newAttachmentInstanceId(): String {
+        return Uuid.random().toString()
     }
 }
+
+private fun UIMessagePart.isEditableAttachment(): Boolean {
+    return this is UIMessagePart.Image ||
+        this is UIMessagePart.Video ||
+        this is UIMessagePart.Audio ||
+        this is UIMessagePart.Document
+}
+
+data class ChatInputAttachment(
+    val id: String,
+    val part: UIMessagePart,
+)

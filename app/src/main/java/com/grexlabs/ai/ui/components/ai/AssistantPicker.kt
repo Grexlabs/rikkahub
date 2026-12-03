@@ -1,6 +1,15 @@
 package com.grexlabs.ai.ui.components.ai
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,12 +19,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,9 +39,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,14 +49,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Edit03
-import me.rerere.hugeicons.stroke.LookTop
 import com.grexlabs.ai.R
 import com.grexlabs.ai.Screen
 import com.grexlabs.ai.data.datastore.Settings
@@ -50,29 +70,36 @@ import com.grexlabs.ai.data.model.Assistant
 import com.grexlabs.ai.ui.components.ui.UIAvatar
 import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.ui.hooks.rememberAssistantState
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
+import com.grexlabs.ai.ui.components.ai.LastChatAssistantPickerItem
+import com.grexlabs.ai.ui.components.ai.LastChatAssistantPickerTag
+import com.grexlabs.ai.ui.components.ai.LastChatAssistantPickerSheet
 import kotlin.uuid.Uuid
 
 @Composable
 fun AssistantPicker(
     settings: Settings,
-    onSelectAssistant: (Assistant) -> Unit,
+    onUpdateSettings: (Settings) -> Unit,
+    onNavigate: (Assistant) -> Unit = {},  // Called after panels close
     modifier: Modifier = Modifier,
     onClickSetting: () -> Unit,
 ) {
-    val state = rememberAssistantState(settings, onSelectAssistant)
+    val state = rememberAssistantState(settings, onUpdateSettings)
     val defaultAssistantName = stringResource(R.string.assistant_page_default_assistant)
     var showPicker by remember { mutableStateOf(false) }
 
     NavigationDrawerItem(
-        icon = {
-            Icon(HugeIcons.LookTop, contentDescription = null)
-        },
+        icon = null,
         label = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = state.currentAssistant.name.ifEmpty { defaultAssistantName },
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -98,8 +125,13 @@ fun AssistantPicker(
             settings = settings,
             currentAssistant = state.currentAssistant,
             onAssistantSelected = { assistant ->
-                showPicker = false
+                // Settings update happens immediately inside the sheet
                 state.setSelectAssistant(assistant)
+            },
+            onNavigate = { assistant ->
+                // Navigation callback - called after animation
+                showPicker = false
+                onNavigate(assistant)
             },
             onDismiss = {
                 showPicker = false
@@ -109,104 +141,58 @@ fun AssistantPicker(
 }
 
 @Composable
-private fun AssistantPickerSheet(
+fun AssistantPickerSheet(
     settings: Settings,
     currentAssistant: Assistant,
     onAssistantSelected: (Assistant) -> Unit,
-    onDismiss: () -> Unit
+    onNavigate: (Assistant) -> Unit = {},
+    onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    val scope = rememberCoroutineScope()
+    val navController = LocalNavController.current
+    val haptics = rememberPremiumHaptics()
     val defaultAssistantName = stringResource(R.string.assistant_page_default_assistant)
-
-    // 标签过滤状态
-    var selectedTagIds by remember { mutableStateOf(emptySet<Uuid>()) }
-
-    // 根据选中的标签过滤助手
-    val filteredAssistants = remember(settings.assistants, selectedTagIds) {
-        if (selectedTagIds.isEmpty()) {
-            settings.assistants
-        } else {
-            settings.assistants.filter { assistant ->
-                assistant.tags.any { tagId -> tagId in selectedTagIds }
-            }
-        }
+    val noSystemPromptLabel = stringResource(R.string.assistant_page_no_system_prompt)
+    val assistantsById = remember(settings.assistants) {
+        settings.assistants.associateBy { it.id.toString() }
     }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.8f)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.assistant_page_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 8.dp)
+    val pickerItems = remember(settings.assistants, defaultAssistantName) {
+        settings.assistants.map { assistant ->
+            LastChatAssistantPickerItem(
+                id = assistant.id.toString(),
+                name = assistant.name.ifEmpty { defaultAssistantName },
+                systemPrompt = assistant.systemPrompt,
+                tagIds = assistant.tags.mapTo(linkedSetOf()) { it.toString() },
             )
-
-            // 标签过滤器
-            if (settings.assistantTags.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 8.dp)
-                ) {
-                    items(settings.assistantTags, key = { tag -> tag.id }) { tag ->
-                        FilterChip(
-                            onClick = {
-                                selectedTagIds = if (tag.id in selectedTagIds) {
-                                    selectedTagIds - tag.id
-                                } else {
-                                    selectedTagIds + tag.id
-                                }
-                            },
-                            label = { Text(tag.name) },
-                            selected = tag.id in selectedTagIds,
-                            shape = RoundedCornerShape(50),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // 助手列表
-            val navController = LocalNavController.current
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filteredAssistants, key = { it.id }) { assistant ->
-                    val checked = assistant.id == currentAssistant.id
-                    Card(
-                        onClick = { onAssistantSelected(assistant) },
-                        modifier = Modifier.animateItem(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            contentColor = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        ),
-                    ) {
-                        AssistantItem(
-                            assistant = assistant,
-                            defaultAssistantName = defaultAssistantName,
-                            onEdit = {
-                                scope.launch {
-                                    sheetState.hide()
-                                    onDismiss()
-                                    navController.navigate(Screen.AssistantDetail(assistant.id.toString()))
-                                }
-                            }
-                        )
-                    }
-                }
-            }
         }
     }
+    val pickerTags = remember(settings.assistantTags) {
+        settings.assistantTags.map { tag ->
+            LastChatAssistantPickerTag(id = tag.id.toString(), name = tag.name)
+        }
+    }
+    LastChatAssistantPickerSheet(
+        assistants = pickerItems,
+        currentAssistantId = currentAssistant.id.toString(),
+        title = stringResource(R.string.assistant_page_title),
+        noSystemPromptLabel = noSystemPromptLabel,
+        tags = pickerTags,
+        onAssistantSelected = { id -> assistantsById[id]?.let(onAssistantSelected) },
+        onNavigate = { id -> assistantsById[id]?.let(onNavigate) },
+        onEdit = { id -> navController.navigate(Screen.AssistantDetail(id)) },
+        onDismiss = onDismiss,
+        onPopHaptic = { haptics.perform(HapticPattern.Pop) },
+        onThudHaptic = { haptics.perform(HapticPattern.Thud) },
+        avatar = { item, modifier ->
+            val assistant = assistantsById[item.id]
+            if (assistant != null) {
+                UIAvatar(
+                    name = item.name,
+                    value = assistant.avatar,
+                    modifier = modifier,
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -223,6 +209,15 @@ private fun AssistantItem(
                 overflow = TextOverflow.Ellipsis
             )
         },
+        supportingContent = {
+            Text(
+                text = assistant.systemPrompt.ifBlank { stringResource(R.string.assistant_page_no_system_prompt) },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        },
         leadingContent = {
             UIAvatar(
                 name = assistant.name.ifEmpty { defaultAssistantName },
@@ -237,7 +232,7 @@ private fun AssistantItem(
                 }
             ) {
                 Icon(
-                    imageVector = HugeIcons.Edit03,
+                    imageVector = Icons.Rounded.Edit,
                     contentDescription = null
                 )
             }

@@ -120,6 +120,15 @@ sealed class UIMessagePart {
         val reasoningType: ReasoningType = ReasoningType.REASONING_TEXT,
     ) : UIMessagePart()
 
+    @Serializable
+    @SerialName("thinking")
+    data class Thinking(
+        val thinking: String,
+        val createdAt: Instant = Clock.System.now(),
+        val finishedAt: Instant? = Clock.System.now(),
+        override var metadata: JsonObject? = null,
+    ) : UIMessagePart()
+
     @Deprecated("Deprecated")
     @Serializable
     @SerialName("search")
@@ -156,7 +165,8 @@ sealed class UIMessagePart {
         val toolName: String,
         val content: JsonElement,
         val arguments: JsonElement,
-        override var metadata: JsonObject? = null
+        override var metadata: JsonObject? = null,
+        val inspectedImages: List<ToolResultImage> = emptyList(),
     ) : UIMessagePart()
 
     /**

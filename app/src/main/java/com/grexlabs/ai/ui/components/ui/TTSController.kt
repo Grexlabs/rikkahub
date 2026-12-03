@@ -1,7 +1,6 @@
 package com.grexlabs.ai.ui.components.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import me.rerere.ui.toast.ToastType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -25,35 +24,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowLeft01
-import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Cancel01
-import me.rerere.hugeicons.stroke.Forward02
-import me.rerere.hugeicons.stroke.Pause
-import me.rerere.hugeicons.stroke.Play
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import com.grexlabs.ai.ui.context.LocalTTSState
-import com.grexlabs.ai.ui.context.LocalToaster
 import com.grexlabs.ai.ui.hooks.CustomTtsState
 import me.rerere.tts.model.PlaybackState
 import me.rerere.tts.model.PlaybackStatus
 
 @Composable
 fun TTSController() {
+    val context = LocalContext.current
     val ttsState = LocalTTSState.current
-    val toaster = LocalToaster.current
 
     val isSpeaking by ttsState.isSpeaking.collectAsState()
     var isVisible by remember { mutableStateOf(false) }
-
-    LaunchedEffect(ttsState, toaster) {
-        ttsState.error.collect { error ->
-            if (error != null) {
-                toaster.show(message = error, type = ToastType.Error)
-            }
-        }
-    }
 
     LaunchedEffect(isSpeaking) {
         if (isSpeaking) {
@@ -89,7 +80,7 @@ fun TTSController() {
                     }
                 ) {
                     Icon(
-                        imageVector = HugeIcons.Cancel01,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = null,
                     )
                 }
@@ -111,7 +102,7 @@ fun TTSController() {
                     }
                 ) {
                     Icon(
-                        imageVector = if (expand) HugeIcons.ArrowLeft01 else HugeIcons.ArrowRight01,
+                        imageVector = if (expand) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
                         contentDescription = null,
                     )
                 }
@@ -128,7 +119,7 @@ private fun FastForwardButton(ttsState: CustomTtsState) {
         }
     ) {
         Icon(
-            imageVector = HugeIcons.Forward02,
+            imageVector = Icons.Rounded.FastForward,
             contentDescription = null,
         )
     }
@@ -157,7 +148,7 @@ private fun PlayPauseButton(
         )
     ) {
         Icon(
-            imageVector = if (playbackState.status == PlaybackStatus.Playing) HugeIcons.Pause else HugeIcons.Play,
+            imageVector = if (playbackState.status == PlaybackStatus.Playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             contentDescription = null,
         )
         if (playbackState.status == PlaybackStatus.Playing || playbackState.status == PlaybackStatus.Buffering || playbackState.status == PlaybackStatus.Paused) {

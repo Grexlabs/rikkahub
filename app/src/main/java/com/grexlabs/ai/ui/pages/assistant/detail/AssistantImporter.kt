@@ -2,7 +2,6 @@ package com.grexlabs.ai.ui.pages.assistant.detail
 
 import android.content.Context
 import android.net.Uri
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -25,8 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
-import me.rerere.ui.toast.ToastType
-import me.rerere.ui.toast.ToasterState
+import com.grexlabs.ai.ui.components.ui.ToastType
+import com.grexlabs.ai.ui.components.ui.AppToasterState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,16 +33,19 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.ai.ui.UIMessage
 import com.grexlabs.ai.data.model.Assistant
-import com.grexlabs.ai.data.files.FilesManager
 import com.grexlabs.ai.ui.components.ui.AutoAIIcon
 import com.grexlabs.ai.ui.context.LocalToaster
 import com.grexlabs.ai.utils.ImageUtils
+import com.grexlabs.ai.utils.OwnedFileDirectory
+import com.grexlabs.ai.data.files.FileUtils.getFileMimeType
+import com.grexlabs.ai.utils.importOwnedFile
 import com.grexlabs.ai.utils.jsonPrimitiveOrNull
 import com.grexlabs.ai.R
-import org.koin.compose.koinInject
 
 @Composable
 fun AssistantImporter(
@@ -64,7 +66,6 @@ private fun SillyTavernImporter(
     onImport: (Assistant) -> Unit
 ) {
     val context = LocalContext.current
-    val filesManager: FilesManager = koinInject()
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     var isLoading by remember { mutableStateOf(false) }
@@ -81,8 +82,7 @@ private fun SillyTavernImporter(
                             context = context,
                             uri = uri,
                             onImport = onImport,
-                            toaster = toaster,
-                            filesManager = filesManager,
+                            toaster = toaster
                         )
                     }.onFailure { exception ->
                         exception.printStackTrace()
@@ -107,8 +107,7 @@ private fun SillyTavernImporter(
                             context = context,
                             uri = uri,
                             onImport = onImport,
-                            toaster = toaster,
-                            filesManager = filesManager,
+                            toaster = toaster
                         )
                     }.onFailure { exception ->
                         exception.printStackTrace()
@@ -126,7 +125,7 @@ private fun SillyTavernImporter(
     ) {
         OutlinedButton(
             onClick = {
-                pngPickerLauncher.launch(arrayOf("image/png"))
+                pngPickerLauncher.launch(arrayOf("image/png", "image/webp", "image/*", "*/*"))
             },
             enabled = !isLoading
         ) {
@@ -136,7 +135,7 @@ private fun SillyTavernImporter(
 
         OutlinedButton(
             onClick = {
-                jsonPickerLauncher.launch(arrayOf("application/json"))
+                jsonPickerLauncher.launch(arrayOf("application/json", "application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
             },
             enabled = !isLoading
         ) {
@@ -147,140 +146,40 @@ private fun SillyTavernImporter(
 }
 
 // region Parsing Strategy
-
-private interface TavernCardParser {
-    val specName: String
-    fun parse(context: Context, json: JsonObject, background: String?): Assistant
-}
-
-private class CharaCardV2Parser : TavernCardParser {
-    override val specName: String = "chara_card_v2"
-
-    override fun parse(context: Context, json: JsonObject, background: String?): Assistant {
-        val data = json["data"]?.jsonObject ?: error(context.getString(R.string.assistant_importer_missing_data_field))
-        val name = data["name"]?.jsonPrimitiveOrNull?.contentOrNull
-            ?: error(context.getString(R.string.assistant_importer_missing_name_field))
-        val firstMessage = data["first_mes"]?.jsonPrimitiveOrNull?.contentOrNull
-        val system = data["system_prompt"]?.jsonPrimitiveOrNull?.contentOrNull
-        val description = data["description"]?.jsonPrimitiveOrNull?.contentOrNull
-        val personality = data["personality"]?.jsonPrimitiveOrNull?.contentOrNull
-        val scenario = data["scenario"]?.jsonPrimitiveOrNull?.contentOrNull
-
-        val prompt = buildString {
-            appendLine("You are roleplaying as $name.")
-            appendLine()
-            if (!system.isNullOrBlank()) {
-                appendLine(system)
-                appendLine()
-            }
-            appendLine("## Description of the character")
-            appendLine(description ?: "Empty")
-            appendLine()
-            appendLine("## Personality of the character")
-            appendLine(personality ?: "Empty")
-            appendLine()
-            appendLine("## Scenario")
-            append(scenario ?: "Empty")
-        }
-
-        return Assistant(
-            name = name,
-            presetMessages = if (firstMessage != null) listOf(UIMessage.assistant(firstMessage)) else emptyList(),
-            systemPrompt = prompt,
-            background = background
-        )
-    }
-}
-
-private class CharaCardV3Parser : TavernCardParser {
-    override val specName: String = "chara_card_v3"
-
-    override fun parse(context: Context, json: JsonObject, background: String?): Assistant {
-        val data = json["data"]?.jsonObject ?: error(context.getString(R.string.assistant_importer_missing_data_field))
-        val name = data["name"]?.jsonPrimitiveOrNull?.contentOrNull ?: error(context.getString(R.string.assistant_importer_missing_name_field))
-        val description = data["description"]?.jsonPrimitiveOrNull?.contentOrNull
-        val firstMessage = data["first_mes"]?.jsonPrimitiveOrNull?.contentOrNull
-        val system = data["system_prompt"]?.jsonPrimitiveOrNull?.contentOrNull
-        val personality = data["personality"]?.jsonPrimitiveOrNull?.contentOrNull
-        val scenario = data["scenario"]?.jsonPrimitiveOrNull?.contentOrNull
-
-        val prompt = buildString {
-            appendLine("You are roleplaying as $name.")
-            appendLine()
-            if (!system.isNullOrBlank()) {
-                appendLine(system)
-                appendLine()
-            }
-            appendLine("## Description of the character")
-            appendLine(description ?: "Empty")
-            appendLine()
-            appendLine("## Personality of the character")
-            appendLine(personality ?: "Empty")
-            appendLine()
-            appendLine("## Scenario")
-            append(scenario ?: "Empty")
-        }
-
-        return Assistant(
-            name = name,
-            presetMessages = if (firstMessage != null) listOf(UIMessage.assistant(firstMessage)) else emptyList(),
-            systemPrompt = prompt,
-            background = background
-        )
-    }
-}
-
-private val TAVERN_PARSERS: Map<String, TavernCardParser> = listOf(
-    CharaCardV2Parser(),
-    CharaCardV3Parser()
-).associateBy { it.specName }
-
-private fun parseAssistantFromJson(
-    context: Context,
-    json: JsonObject,
-    background: String?,
-): Assistant {
-    val spec = json["spec"]?.jsonPrimitive?.contentOrNull
-        ?: error(context.getString(R.string.assistant_importer_missing_spec_field))
-    val parser = TAVERN_PARSERS[spec] ?: error(context.getString(R.string.assistant_importer_unsupported_spec, spec))
-    return parser.parse(context = context, json = json, background = background)
-}
-
-// endregion
-
 private suspend fun importAssistantFromUri(
     context: Context,
     uri: Uri,
     onImport: (Assistant) -> Unit,
-    toaster: ToasterState,
-    filesManager: FilesManager,
+    toaster: AppToasterState,
 ) {
     try {
-        val mime = withContext(Dispatchers.IO) { filesManager.getFileMimeType(uri) }
-        val (jsonString, backgroundStr) = withContext(Dispatchers.IO) {
-            when (mime) {
-                "image/png" -> {
-                    val result = ImageUtils.getTavernCharacterMeta(context, uri)
-                    result.map { base64Data ->
-                        val json = String(Base64.decode(base64Data, Base64.DEFAULT))
-                        val bg = filesManager.createChatFilesByContents(listOf(uri)).first().toString()
-                        json to bg
-                    }.getOrElse { throw it }
+        val result = withContext(Dispatchers.IO) {
+            com.grexlabs.ai.utils.AssistantExportImport.parseImport(uri, context)
+        }
+        when (result) {
+            is com.grexlabs.ai.utils.AssistantExportImport.ImportResult.Success -> {
+                onImport(result.assistant)
+            }
+            is com.grexlabs.ai.utils.AssistantExportImport.ImportResult.Configurable -> {
+                val finalAssistant = if (result.exportV1 != null) {
+                    com.grexlabs.ai.utils.AssistantExportImport.finalizeLastChatImport(
+                        export = result.exportV1,
+                        context = context,
+                        importMemories = result.hasMemories,
+                        importLorebooks = result.hasLorebooks
+                    )
+                } else {
+                    result.assistant
                 }
-
-                "application/json" -> {
-                    val json = context.contentResolver.openInputStream(uri)?.bufferedReader()
-                        .use { it?.readText() }
-                        ?: error(context.getString(R.string.assistant_importer_read_json_failed))
-                    json to null
-                }
-
-                else -> error(context.getString(R.string.assistant_importer_unsupported_file_type, mime ?: "unknown"))
+                onImport(finalAssistant)
+            }
+            is com.grexlabs.ai.utils.AssistantExportImport.ImportResult.Error -> {
+                toaster.show(
+                    message = result.message,
+                    type = ToastType.Error
+                )
             }
         }
-        val json = Json.parseToJsonElement(jsonString).jsonObject
-        val assistant = parseAssistantFromJson(context = context, json = json, background = backgroundStr)
-        onImport(assistant)
     } catch (exception: Exception) {
         exception.printStackTrace()
         toaster.show(

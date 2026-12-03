@@ -5,6 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -12,147 +19,107 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.View
-import me.rerere.hugeicons.stroke.ViewOff
 import com.grexlabs.ai.R
-import com.grexlabs.ai.ui.components.ui.CardGroup
-import com.grexlabs.ai.ui.components.ui.CardGroupScope
+import com.grexlabs.ai.ui.components.ui.FormItem
+import com.grexlabs.ai.ui.components.ui.OutlinedNumberInput
+import com.grexlabs.ai.ui.hooks.HapticPattern
+import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
 import me.rerere.tts.provider.TTSProviderSetting
-import me.rerere.ui.components.OutlinedNumberInput
-import me.rerere.ui.components.SelectTextField
+import me.rerere.tts.provider.android.LocalTtsVoice
+import me.rerere.tts.provider.android.discoverLocalTtsVoices
+import com.grexlabs.ai.ui.pages.setting.components.CustomIconSelector
+import com.grexlabs.ai.ui.components.ui.lobeHubIconUri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import me.rerere.tts.provider.android.TTSManager
+import org.koin.compose.koinInject
+import kotlinx.coroutines.launch
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+
+@Composable
+private fun visibilityToggleDescription(isVisible: Boolean): String {
+    return stringResource(if (isVisible) R.string.a11y_hide else R.string.a11y_show)
+}
 
 @Composable
 fun TTSProviderConfigure(
     setting: TTSProviderSetting,
     modifier: Modifier = Modifier,
+    showVoiceFields: Boolean = true,
+    scrollable: Boolean = true,
     onValueChange: (TTSProviderSetting) -> Unit
 ) {
+    val context = LocalContext.current
+    val iconPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        it,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                    onValueChange(setting.copyProvider(customIconUri = it.toString()))
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    )
+
     Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier.verticalScroll(rememberScrollState())
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = if (scrollable) {
+            modifier.verticalScroll(rememberScrollState())
+        } else {
+            modifier
+        }
     ) {
-        CardGroup {
-            formItem(
-                headlineContent = { Text(stringResource(R.string.setting_tts_page_provider_type)) },
-                supportingContent = { Text(stringResource(R.string.setting_tts_page_provider_type_description)) },
-            ) {
-                SelectTextField(
-                    value = when (setting) {
-                        is TTSProviderSetting.OpenAI -> "OpenAI"
-                        is TTSProviderSetting.Gemini -> "Gemini"
-                        is TTSProviderSetting.SystemTTS -> "System TTS"
-                        is TTSProviderSetting.MiniMax -> "MiniMax"
-                        is TTSProviderSetting.Qwen -> "Qwen"
-                        is TTSProviderSetting.Groq -> "Groq"
-                        is TTSProviderSetting.XAI -> "xAI"
-                        is TTSProviderSetting.MiMo -> "MiMo"
-                        is TTSProviderSetting.Step -> "Step"
-                        is TTSProviderSetting.ElevenLabs -> "ElevenLabs"
-                        is TTSProviderSetting.FishAudio -> "Fish Audio"
-                        is TTSProviderSetting.Volcengine -> "火山引擎"
-                        is TTSProviderSetting.DeepSeek -> "DeepSeek"
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            if (setting !is TTSProviderSetting.SystemTTS) {
+                CustomIconSelector(
+                    customIconUri = setting.customIconUri,
+                    onPickFile = {
+                        iconPickerLauncher.launch(arrayOf("image/*", "image/svg+xml"))
                     },
-                    options = TTSProviderSetting.Types,
-                    readOnly = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    optionToString = { providerClass ->
-                        when (providerClass) {
-                            TTSProviderSetting.OpenAI::class -> "OpenAI"
-                            TTSProviderSetting.Gemini::class -> "Gemini"
-                            TTSProviderSetting.SystemTTS::class -> "System TTS"
-                            TTSProviderSetting.MiniMax::class -> "MiniMax"
-                            TTSProviderSetting.Qwen::class -> "Qwen"
-                            TTSProviderSetting.Groq::class -> "Groq"
-                            TTSProviderSetting.XAI::class -> "xAI"
-                            TTSProviderSetting.MiMo::class -> "MiMo"
-                            TTSProviderSetting.ElevenLabs::class -> "ElevenLabs"
-                            TTSProviderSetting.FishAudio::class -> "Fish Audio"
-                            TTSProviderSetting.Volcengine::class -> "火山引擎"
-                            TTSProviderSetting.Step::class -> "Step"
-                            TTSProviderSetting.DeepSeek::class -> "DeepSeek"
-                            else -> providerClass.simpleName ?: "Unknown"
-                        }
+                    onPickLobeHubIcon = { slug ->
+                        onValueChange(setting.copyProvider(customIconUri = lobeHubIconUri(slug)))
                     },
-                    onOptionSelected = { providerClass ->
-                        val newSetting = when (providerClass) {
-                            TTSProviderSetting.OpenAI::class -> TTSProviderSetting.OpenAI(
-                                id = setting.id,
-                                name = "OpenAI TTS"
-                            )
-
-                            TTSProviderSetting.Gemini::class -> TTSProviderSetting.Gemini(
-                                id = setting.id,
-                                name = "Gemini TTS"
-                            )
-
-                            TTSProviderSetting.SystemTTS::class -> TTSProviderSetting.SystemTTS(
-                                id = setting.id,
-                                name = "System TTS"
-                            )
-
-                            TTSProviderSetting.MiniMax::class -> TTSProviderSetting.MiniMax(
-                                id = setting.id,
-                                name = "MiniMax TTS"
-                            )
-
-                            TTSProviderSetting.Qwen::class -> TTSProviderSetting.Qwen(
-                                id = setting.id,
-                                name = "Qwen TTS"
-                            )
-
-                            TTSProviderSetting.Groq::class -> TTSProviderSetting.Groq(
-                                id = setting.id,
-                                name = "Groq TTS"
-                            )
-
-                            TTSProviderSetting.XAI::class -> TTSProviderSetting.XAI(
-                                id = setting.id,
-                                name = "xAI TTS"
-                            )
-
-                            TTSProviderSetting.MiMo::class -> TTSProviderSetting.MiMo(
-                                id = setting.id,
-                                name = "MiMo TTS"
-                            )
-
-                            TTSProviderSetting.ElevenLabs::class -> TTSProviderSetting.ElevenLabs(
-                                id = setting.id,
-                                name = "ElevenLabs TTS"
-                            )
-
-                            TTSProviderSetting.FishAudio::class -> TTSProviderSetting.FishAudio(
-                                id = setting.id,
-                                name = "Fish Audio TTS"
-                            )
-
-                            TTSProviderSetting.Step::class -> TTSProviderSetting.Step(
-                                id = setting.id,
-                                name = "Step TTS"
-                            )
-
-                            TTSProviderSetting.Volcengine::class -> TTSProviderSetting.Volcengine(id = setting.id)
-
-                            TTSProviderSetting.DeepSeek::class -> TTSProviderSetting.DeepSeek(id = setting.id)
-
-                            else -> setting
-                        }
-                        onValueChange(newSetting)
+                    onReset = {
+                        onValueChange(setting.copyProvider(customIconUri = null))
+                    },
+                    modifier = Modifier.size(56.dp),
+                    icon = { modifier ->
+                        TTSProviderIcon(provider = setting, catalogSnapshot = null, modifier = modifier.size(48.dp))
                     }
                 )
             }
-
+            
             // Name
-            formItem(
-                headlineContent = { Text(stringResource(R.string.setting_tts_page_name)) },
-                supportingContent = { Text(stringResource(R.string.setting_tts_page_name_description)) }
+            FormItem(
+                label = { Text(stringResource(R.string.setting_tts_page_name)) },
+                description = { Text(stringResource(R.string.setting_tts_page_name_description)) },
+                modifier = Modifier.weight(1f)
             ) {
                 OutlinedTextField(
                     value = setting.name,
@@ -160,304 +127,67 @@ fun TTSProviderConfigure(
                         onValueChange(setting.copyProvider(name = newName))
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.setting_tts_page_name_placeholder)) }
+                    placeholder = { Text(stringResource(R.string.setting_tts_page_name_placeholder)) },
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
                 )
             }
         }
-
-        CardGroup {
-            when (setting) {
-                is TTSProviderSetting.OpenAI -> openAITTSItems(setting, onValueChange)
-                is TTSProviderSetting.Gemini -> geminiTTSItems(setting, onValueChange)
-                is TTSProviderSetting.MiniMax -> miniMaxTTSItems(setting, onValueChange)
-                is TTSProviderSetting.SystemTTS -> systemTTSItems(setting, onValueChange)
-                is TTSProviderSetting.Qwen -> qwenTTSItems(setting, onValueChange)
-                is TTSProviderSetting.Groq -> groqTTSItems(setting, onValueChange)
-                is TTSProviderSetting.XAI -> xAITTSItems(setting, onValueChange)
-                is TTSProviderSetting.MiMo -> miMoTTSItems(setting, onValueChange)
-                is TTSProviderSetting.ElevenLabs -> elevenLabsTTSItems(setting, onValueChange)
-                is TTSProviderSetting.FishAudio -> fishAudioTTSItems(setting, onValueChange)
-                is TTSProviderSetting.Step -> stepTTSItems(setting, onValueChange)
-                is TTSProviderSetting.Volcengine -> volcengineTTSItems(setting, onValueChange)
-                is TTSProviderSetting.DeepSeek -> deepSeekTTSItems(setting, onValueChange)
+        // Provider-specific fields
+        when (setting) {
+            is TTSProviderSetting.OpenAI -> OpenAITTSConfiguration(setting, showVoiceFields, onValueChange)
+            is TTSProviderSetting.Gemini -> GeminiTTSConfiguration(setting, showVoiceFields, onValueChange)
+            is TTSProviderSetting.MiniMax -> MiniMaxTTSConfiguration(setting, showVoiceFields, onValueChange)
+            is TTSProviderSetting.ElevenLabs -> ElevenLabsTTSConfiguration(setting, showVoiceFields, onValueChange)
+            is TTSProviderSetting.Qwen -> QwenTTSConfiguration(setting, showVoiceFields, onValueChange)
+            is TTSProviderSetting.SystemTTS -> SystemTTSConfiguration(setting, showVoiceFields, onValueChange)
+            is TTSProviderSetting.Cartesia,
+            is TTSProviderSetting.FishAudio,
+            is TTSProviderSetting.PlayHT -> {
+                // Not implemented yet
             }
         }
     }
 }
 
-private fun CardGroupScope.openAITTSItems(
+
+@Composable
+private fun OpenAITTSConfiguration(
     setting: TTSProviderSetting.OpenAI,
+    showVoiceFields: Boolean,
     onValueChange: (TTSProviderSetting) -> Unit
 ) {
     // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
+    var apiKeyVisible by remember { mutableStateOf(false) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
+        description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
         OutlinedTextField(
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) apiKeyVisible = false },
             placeholder = { Text(stringResource(R.string.setting_tts_page_api_key_placeholder_openai)) },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
-        )
-    }
-
-    // Model
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.model,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_model_placeholder_openai)) }
-        )
-    }
-
-    // Voice
-    val voices = listOf("alloy", "echo", "fable", "onyx", "nova", "shimmer")
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
-    ) {
-        SelectTextField(
-            value = setting.voice,
-            options = voices,
-            onValueChange = { newVoice ->
-                onValueChange(setting.copy(voice = newVoice))
-            },
-            onOptionSelected = { voice ->
-                onValueChange(setting.copy(voice = voice))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-private fun CardGroupScope.miMoTTSItems(
-    setting: TTSProviderSetting.MiMo,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // MiMo 配置均为自由输入 默认值只是占位
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("mimo-xxx") },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.xiaomimimo.com/v1") }
-        )
-    }
-
-    // Model
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.model,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("mimo-v2-tts") }
-        )
-    }
-
-    // Voice
-    val voices = listOf(
-        "mimo_default",
-        "冰糖",
-        "茉莉",
-        "苏打",
-        "白桦",
-        "Mia",
-        "Chloe",
-        "Milo",
-        "Dean"
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
-    ) {
-        SelectTextField(
-            value = setting.voice,
-            options = voices,
-            onValueChange = { newVoice ->
-                onValueChange(setting.copy(voice = newVoice))
-            },
-            onOptionSelected = { voice ->
-                onValueChange(setting.copy(voice = voice))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("mimo_default") }
-        )
-    }
-}
-
-private fun CardGroupScope.miniMaxTTSItems(
-    setting: TTSProviderSetting.MiniMax,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
-        )
-    }
-
-    // Model
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.model,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("speech-2.8-hd") }
-        )
-    }
-
-    // Voice ID
-    val voiceIds = listOf(
-        "male-qn-qingse",
-        "male-qn-jingying",
-        "male-qn-badao",
-        "male-qn-daxuesheng",
-        "female-shaonv",
-        "female-yujie",
-        "female-chengshu",
-        "female-tianmei",
-        "audiobook_male_1",
-        "audiobook_female_1",
-        "cartoon_pig"
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice_id)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_id_description)) }
-    ) {
-        SelectTextField(
-            value = setting.voiceId,
-            options = voiceIds,
-            onValueChange = { newVoiceId ->
-                onValueChange(setting.copy(voiceId = newVoiceId))
-            },
-            onOptionSelected = { voiceId ->
-                onValueChange(setting.copy(voiceId = voiceId))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Speed
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_speed)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_speed_description)) }
-    ) {
-        OutlinedNumberInput(
-            value = setting.speed,
-            onValueChange = { newSpeed ->
-                if (newSpeed in 0.25f..4.0f) {
-                    onValueChange(setting.copy(speed = newSpeed))
+            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                    Icon(
+                        imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = visibilityToggleDescription(apiKeyVisible)
+                    )
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            label = stringResource(R.string.setting_tts_page_speed)
-        )
-    }
-}
-
-private fun CardGroupScope.geminiTTSItems(
-    setting: TTSProviderSetting.Gemini,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_api_key_placeholder_gemini)) },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
         )
     }
 
     // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
+        description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
     ) {
         OutlinedTextField(
             value = setting.baseUrl,
@@ -465,14 +195,178 @@ private fun CardGroupScope.geminiTTSItems(
                 onValueChange(setting.copy(baseUrl = newBaseUrl))
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
+            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
         )
     }
 
     // Model
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
+    var fetchingModels by remember { mutableStateOf(false) }
+    var availableModels by remember { mutableStateOf<List<String>?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ttsManager = koinInject<TTSManager>()
+    var modelExpanded by remember { mutableStateOf(false) }
+
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_model)) },
+        description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
+    ) {
+        ExposedDropdownMenuBox(
+            expanded = modelExpanded,
+            onExpandedChange = { if (availableModels != null) modelExpanded = !modelExpanded }
+        ) {
+            OutlinedTextField(
+                value = setting.model,
+                onValueChange = { newModel ->
+                    onValueChange(setting.copy(model = newModel))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                placeholder = { Text(stringResource(R.string.setting_tts_page_model_placeholder_openai)) },
+                shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                trailingIcon = {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        if (fetchingModels) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        fetchingModels = true
+                                        val models = runCatching { ttsManager.listModels(setting) }.getOrNull()
+                                        if (models != null) {
+                                            availableModels = models.map { it.id }
+                                            modelExpanded = true
+                                        }
+                                        fetchingModels = false
+                                    }
+                                }
+                            ) {
+                                Text("Fetch")
+                            }
+                        }
+                    }
+                }
+            )
+            
+            if (availableModels != null) {
+                ExposedDropdownMenu(
+                    expanded = modelExpanded,
+                    onDismissRequest = { modelExpanded = false }
+                ) {
+                    availableModels?.forEach { modelId ->
+                        DropdownMenuItem(
+                            text = { Text(modelId) },
+                            onClick = {
+                                modelExpanded = false
+                                onValueChange(setting.copy(model = modelId))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showVoiceFields) {
+        // Voice
+        var voiceExpanded by remember { mutableStateOf(false) }
+        val voices = listOf("alloy", "echo", "fable", "onyx", "nova", "shimmer")
+
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_voice)) },
+            description = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = voiceExpanded,
+                onExpandedChange = { voiceExpanded = !voiceExpanded }
+            ) {
+                OutlinedTextField(
+                    value = setting.voice,
+                    onValueChange = { newVoice ->
+                        onValueChange(setting.copy(voice = newVoice))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceExpanded)
+                    },
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+                ExposedDropdownMenu(
+                    expanded = voiceExpanded,
+                    onDismissRequest = { voiceExpanded = false }
+                ) {
+                    voices.forEach { voice ->
+                        DropdownMenuItem(
+                            text = { Text(voice) },
+                            onClick = {
+                                voiceExpanded = false
+                                onValueChange(setting.copy(voice = voice))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniMaxTTSConfiguration(
+    setting: TTSProviderSetting.MiniMax,
+    showVoiceFields: Boolean,
+    onValueChange: (TTSProviderSetting) -> Unit
+) {
+    // API Key
+    var apiKeyVisible by remember { mutableStateOf(false) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
+        description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
+    ) {
+        OutlinedTextField(
+            value = setting.apiKey,
+            onValueChange = { newApiKey ->
+                onValueChange(setting.copy(apiKey = newApiKey))
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) apiKeyVisible = false },
+            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                    Icon(
+                        imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = visibilityToggleDescription(apiKeyVisible)
+                    )
+                }
+            },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+    }
+
+    // Base URL
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
+        description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
+    ) {
+        OutlinedTextField(
+            value = setting.baseUrl,
+            onValueChange = { newBaseUrl ->
+                onValueChange(setting.copy(baseUrl = newBaseUrl))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+    }
+
+    // Model
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_model)) },
+        description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
     ) {
         OutlinedTextField(
             value = setting.model,
@@ -480,34 +374,307 @@ private fun CardGroupScope.geminiTTSItems(
                 onValueChange(setting.copy(model = newModel))
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_model_placeholder_gemini)) }
+            placeholder = { Text("speech-2.5-hd-preview") },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
         )
     }
 
-    // Voice Name
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice_name)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_name_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.voiceName,
-            onValueChange = { newVoiceName ->
-                onValueChange(setting.copy(voiceName = newVoiceName))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_voice_name_placeholder)) }
+    if (showVoiceFields) {
+        // Voice ID
+        var voiceIdExpanded by remember { mutableStateOf(false) }
+        val voiceIds = listOf(
+            "male-qn-qingse",
+            "male-qn-jingying",
+            "male-qn-badao",
+            "male-qn-daxuesheng",
+            "female-shaonv",
+            "female-yujie",
+            "female-chengshu",
+            "female-tianmei",
+            "audiobook_male_1",
+            "audiobook_female_1",
+            "cartoon_pig"
         )
+
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_voice_id)) },
+            description = { Text(stringResource(R.string.setting_tts_page_voice_id_description)) }
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = voiceIdExpanded,
+                onExpandedChange = { voiceIdExpanded = !voiceIdExpanded }
+            ) {
+                OutlinedTextField(
+                    value = setting.voiceId,
+                    onValueChange = { newVoiceId ->
+                        onValueChange(setting.copy(voiceId = newVoiceId))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceIdExpanded)
+                    },
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+                ExposedDropdownMenu(
+                    expanded = voiceIdExpanded,
+                    onDismissRequest = { voiceIdExpanded = false }
+                ) {
+                    voiceIds.forEach { voiceId ->
+                        DropdownMenuItem(
+                            text = { Text(voiceId) },
+                            onClick = {
+                                voiceIdExpanded = false
+                                onValueChange(setting.copy(voiceId = voiceId))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Emotion
+        var emotionExpanded by remember { mutableStateOf(false) }
+        val emotions = listOf("calm", "happy", "sad", "angry", "fearful", "disgusted", "surprised")
+
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_emotion)) },
+            description = { Text(stringResource(R.string.setting_tts_page_emotion_description)) }
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = emotionExpanded,
+                onExpandedChange = { emotionExpanded = !emotionExpanded }
+            ) {
+                OutlinedTextField(
+                    value = setting.emotion,
+                    onValueChange = { newEmotion ->
+                        onValueChange(setting.copy(emotion = newEmotion))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = emotionExpanded)
+                    },
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+                ExposedDropdownMenu(
+                    expanded = emotionExpanded,
+                    onDismissRequest = { emotionExpanded = false }
+                ) {
+                    emotions.forEach { emotion ->
+                        DropdownMenuItem(
+                            text = { Text(emotion) },
+                            onClick = {
+                                emotionExpanded = false
+                                onValueChange(setting.copy(emotion = emotion))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Speed
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_speed)) },
+            description = { Text(stringResource(R.string.setting_tts_page_speed_description)) }
+        ) {
+            OutlinedNumberInput(
+                value = setting.speed,
+                onValueChange = { newSpeed ->
+                    if (newSpeed in 0.25f..4.0f) {
+                        onValueChange(setting.copy(speed = newSpeed))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.setting_tts_page_speed)
+            )
+        }
     }
 }
 
-private fun CardGroupScope.systemTTSItems(
-    setting: TTSProviderSetting.SystemTTS,
+@Composable
+private fun GeminiTTSConfiguration(
+    setting: TTSProviderSetting.Gemini,
+    showVoiceFields: Boolean,
     onValueChange: (TTSProviderSetting) -> Unit
 ) {
+    // API Key
+    var apiKeyVisible by remember { mutableStateOf(false) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
+        description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
+    ) {
+        OutlinedTextField(
+            value = setting.apiKey,
+            onValueChange = { newApiKey ->
+                onValueChange(setting.copy(apiKey = newApiKey))
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) apiKeyVisible = false },
+            placeholder = { Text(stringResource(R.string.setting_tts_page_api_key_placeholder_gemini)) },
+            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                    Icon(
+                        imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = visibilityToggleDescription(apiKeyVisible)
+                    )
+                }
+            },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+    }
+
+    // Base URL
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
+        description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
+    ) {
+        OutlinedTextField(
+            value = setting.baseUrl,
+            onValueChange = { newBaseUrl ->
+                onValueChange(setting.copy(baseUrl = newBaseUrl))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+    }
+
+    // Model
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_model)) },
+        description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
+    ) {
+        OutlinedTextField(
+            value = setting.model,
+            onValueChange = { newModel ->
+                onValueChange(setting.copy(model = newModel))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.setting_tts_page_model_placeholder_gemini)) },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+    }
+
+    if (showVoiceFields) {
+        // Voice Name
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_voice_name)) },
+            description = { Text(stringResource(R.string.setting_tts_page_voice_name_description)) }
+        ) {
+            OutlinedTextField(
+                value = setting.voiceName,
+                onValueChange = { newVoiceName ->
+                    onValueChange(setting.copy(voiceName = newVoiceName))
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.setting_tts_page_voice_name_placeholder)) },
+                shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+            )
+        }
+    }
+}
+
+private fun LocalTtsVoice.displayLabel(): String {
+    return if (localeTag.isBlank()) {
+        name
+    } else {
+        "$name - $localeTag"
+    }
+}
+
+@Composable
+private fun SystemTTSConfiguration(
+    setting: TTSProviderSetting.SystemTTS,
+    showVoiceFields: Boolean,
+    onValueChange: (TTSProviderSetting) -> Unit
+) {
+    if (!showVoiceFields) {
+        return
+    }
+
+    val context = LocalContext.current
+    val localVoices by produceState(
+        initialValue = emptyList<LocalTtsVoice>(),
+        setting.enginePackageName,
+        context,
+    ) {
+        value = discoverLocalTtsVoices(context, setting.enginePackageName)
+    }
+
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_engine)) },
+        description = { Text(stringResource(R.string.setting_tts_page_engine_description)) }
+    ) {
+        OutlinedTextField(
+            value = setting.enginePackageName.orEmpty(),
+            onValueChange = { onValueChange(setting.copy(enginePackageName = it.takeIf(String::isNotBlank))) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+        )
+    }
+
+    if (localVoices.isNotEmpty()) {
+        var voiceExpanded by remember { mutableStateOf(false) }
+        val selectedVoice = localVoices.firstOrNull { it.name == setting.voiceName }
+        val selectedVoiceLabel = selectedVoice?.displayLabel()
+            ?: setting.voiceName?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.setting_tts_page_default_voice)
+
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_voice)) },
+            description = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = voiceExpanded,
+                onExpandedChange = { voiceExpanded = !voiceExpanded }
+            ) {
+                OutlinedTextField(
+                    value = selectedVoiceLabel,
+                    onValueChange = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    readOnly = true,
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceExpanded)
+                    },
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+                ExposedDropdownMenu(
+                    expanded = voiceExpanded,
+                    onDismissRequest = { voiceExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.setting_tts_page_default_voice)) },
+                        onClick = {
+                            voiceExpanded = false
+                            onValueChange(setting.copy(voiceName = null))
+                        }
+                    )
+                    localVoices.forEach { voice ->
+                        DropdownMenuItem(
+                            text = { Text(voice.displayLabel()) },
+                            onClick = {
+                                voiceExpanded = false
+                                onValueChange(setting.copy(voiceName = voice.name))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // Speech Rate
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_speech_rate)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_speech_rate_description)) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_speech_rate)) },
+        description = { Text(stringResource(R.string.setting_tts_page_speech_rate_description)) }
     ) {
         OutlinedNumberInput(
             value = setting.speechRate,
@@ -522,9 +689,9 @@ private fun CardGroupScope.systemTTSItems(
     }
 
     // Pitch
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_pitch)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_pitch_description)) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_pitch)) },
+        description = { Text(stringResource(R.string.setting_tts_page_pitch_description)) }
     ) {
         OutlinedNumberInput(
             value = setting.pitch,
@@ -539,841 +706,258 @@ private fun CardGroupScope.systemTTSItems(
     }
 }
 
-private fun CardGroupScope.qwenTTSItems(
+@Composable
+private fun QwenTTSConfiguration(
     setting: TTSProviderSetting.Qwen,
+    showVoiceFields: Boolean,
     onValueChange: (TTSProviderSetting) -> Unit
 ) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
+    var apiKeyVisible by remember { mutableStateOf(false) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
+        description = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
     ) {
         OutlinedTextField(
             value = setting.apiKey,
             onValueChange = { newApiKey ->
                 onValueChange(setting.copy(apiKey = newApiKey))
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) apiKeyVisible = false },
             placeholder = { Text("sk-xxx") },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
-        )
-    }
-
-    // Model
-    val models = listOf(
-        "qwen-audio-3.0-tts-flash",
-        "qwen-audio-3.0-tts-plus",
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        SelectTextField(
-            value = setting.model,
-            options = models,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            onOptionSelected = { model ->
-                val defaultVoice = when (model) {
-                    "qwen-audio-3.0-tts-plus" -> "longanlingxin"
-                    "qwen-audio-3.0-tts-flash" -> "longanhuan_v3.6"
-                    else -> setting.voice
-                }
-                onValueChange(setting.copy(model = model, voice = defaultVoice))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("qwen-audio-3.0-tts-flash") }
-        )
-    }
-
-    // Voice
-    val voices = when (setting.model) {
-        "qwen-audio-3.0-tts-plus" -> listOf("longanlingxin", "longanlufeng")
-        "qwen-audio-3.0-tts-flash" -> listOf(
-            "longanfengyue", "longanyuanfei", "longanlingxi", "longanxiaoxin",
-            "longanhuan_v3.6", "longjielidou_v3.6", "longpaopao_v3.6",
-            "longhuohuo_v3.6", "longchuanshu_v3.6", "loongmary",
-            "loongeva_v3.6", "loongjohn",
-        )
-
-        else -> emptyList()
-    }
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
-    ) {
-        SelectTextField(
-            value = setting.voice,
-            options = voices,
-            onValueChange = { newVoice ->
-                onValueChange(setting.copy(voice = newVoice))
-            },
-            onOptionSelected = { voice ->
-                onValueChange(setting.copy(voice = voice))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Audio Format
-    val formats = listOf("wav", "mp3", "pcm", "opus")
-
-    formItem(
-        headlineContent = { Text("Audio Format") },
-        supportingContent = { Text("Audio encoding returned by Qwen TTS") }
-    ) {
-        SelectTextField(
-            value = setting.format,
-            options = formats,
-            readOnly = true,
-            onOptionSelected = { format ->
-                onValueChange(setting.copy(format = format))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Sample Rate
-    val sampleRates = listOf(8000, 16000, 22050, 24000, 44100, 48000)
-
-    formItem(
-        headlineContent = { Text("Sample Rate") },
-        supportingContent = { Text("Audio sample rate in Hz") }
-    ) {
-        SelectTextField(
-            value = setting.sampleRate.toString(),
-            options = sampleRates,
-            readOnly = true,
-            onOptionSelected = { sampleRate ->
-                onValueChange(setting.copy(sampleRate = sampleRate))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-private fun CardGroupScope.groqTTSItems(
-    setting: TTSProviderSetting.Groq,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("gsk_xxx") },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.setting_tts_page_base_url_placeholder)) }
-        )
-    }
-
-    // Model
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.model,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("canopylabs/orpheus-v1-english") }
-        )
-    }
-
-    // Voice
-    val voices = listOf("austin", "natalie", "kailin")
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
-    ) {
-        SelectTextField(
-            value = setting.voice,
-            options = voices,
-            onValueChange = { newVoice ->
-                onValueChange(setting.copy(voice = newVoice))
-            },
-            onOptionSelected = { voice ->
-                onValueChange(setting.copy(voice = voice))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-private fun CardGroupScope.xAITTSItems(
-    setting: TTSProviderSetting.XAI,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("xai-xxx") },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.x.ai/v1") }
-        )
-    }
-
-    // Voice ID
-    val voices = listOf(
-        "eve" to "Eve",
-        "ara" to "Ara",
-        "rex" to "Rex",
-        "sal" to "Sal",
-        "leo" to "Leo"
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
-    ) {
-        SelectTextField(
-            value = setting.voiceId,
-            options = voices,
-            onValueChange = { newVoiceId ->
-                onValueChange(setting.copy(voiceId = newVoiceId))
-            },
-            onOptionSelected = { (voiceId, _) ->
-                onValueChange(setting.copy(voiceId = voiceId))
-            },
-            optionToString = { (_, description) -> description },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Language
-    val languages = listOf(
-        "auto" to "Auto-detect",
-        "en" to "English",
-        "zh" to "Chinese (Simplified)",
-        "ja" to "Japanese",
-        "ko" to "Korean",
-        "fr" to "French",
-        "de" to "German",
-        "es-ES" to "Spanish (Spain)",
-        "es-MX" to "Spanish (Mexico)",
-        "pt-BR" to "Portuguese (Brazil)",
-        "pt-PT" to "Portuguese (Portugal)",
-        "it" to "Italian",
-        "ru" to "Russian",
-        "ar-EG" to "Arabic (Egypt)",
-        "hi" to "Hindi",
-        "tr" to "Turkish",
-        "vi" to "Vietnamese",
-        "id" to "Indonesian",
-        "bn" to "Bengali"
-    )
-
-    formItem(
-        headlineContent = { Text("Language") },
-    ) {
-        SelectTextField(
-            value = setting.language,
-            options = languages,
-            onValueChange = { newLanguage ->
-                onValueChange(setting.copy(language = newLanguage))
-            },
-            onOptionSelected = { (code, _) ->
-                onValueChange(setting.copy(language = code))
-            },
-            optionToString = { (code, displayName) -> "$displayName ($code)" },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-private fun CardGroupScope.elevenLabsTTSItems(
-    setting: TTSProviderSetting.ElevenLabs,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk_...") },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.elevenlabs.io") }
-        )
-    }
-
-    // Model
-    val models = listOf(
-        "eleven_multilingual_v2" to "Eleven Multilingual v2",
-        "eleven_v3" to "Eleven v3",
-        "eleven_flash_v2_5" to "Eleven Flash v2.5"
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        SelectTextField(
-            value = setting.model,
-            options = models,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            onOptionSelected = { (modelId, _) ->
-                onValueChange(setting.copy(model = modelId))
-            },
-            optionToString = { (modelId, displayName) -> "$displayName ($modelId)" },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Voice ID
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.voiceId,
-            onValueChange = { newVoiceId ->
-                onValueChange(setting.copy(voiceId = newVoiceId))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("JBFqnCBsd6RMkjVDRZzb") }
-        )
-    }
-
-    // Stability
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_stability)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_stability_description)) }
-    ) {
-        OutlinedNumberInput(
-            value = setting.stability,
-            onValueChange = { newStability ->
-                onValueChange(setting.copy(stability = newStability.coerceIn(0f, 1f)))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = "0.5",
-        )
-    }
-
-    // Similarity Boost
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_similarity_boost)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_similarity_boost_description)) }
-    ) {
-        OutlinedNumberInput(
-            value = setting.similarityBoost,
-            onValueChange = { newSimilarityBoost ->
-                onValueChange(setting.copy(similarityBoost = newSimilarityBoost.coerceIn(0f, 1f)))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = "0.75",
-        )
-    }
-}
-
-private fun CardGroupScope.fishAudioTTSItems(
-    setting: TTSProviderSetting.FishAudio,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_api_key_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://fish.audio/app/api-keys") },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.fish.audio") }
-        )
-    }
-
-    // Model (下拉选择框 + 文本输入框，完全同 ElevenLabs 格式)
-    val models = listOf(
-        "s2.1-pro" to "S2.1-Pro (推荐)",
-        "s2.1-pro-free" to "S2.1-Pro Free (免费)",
-        "s2-pro" to "S2-Pro",
-        "s1" to "S1"
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        SelectTextField(
-            value = setting.model,
-            options = models,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            onOptionSelected = { (modelId, _) ->
-                onValueChange(setting.copy(model = modelId))
-            },
-            optionToString = { (modelId, displayName) -> "$displayName ($modelId)" },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Voice ID (reference_id)
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice_id)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_id_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.referenceId,
-            onValueChange = { newReferenceId ->
-                onValueChange(setting.copy(referenceId = newReferenceId))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("802e3bc2b27e49c2995d23ef70e6ac89") }
-        )
-    }
-
-    // Temperature
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_temperature)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_temperature_description)) }
-    ) {
-        OutlinedNumberInput(
-            value = setting.temperature,
-            onValueChange = { newTemperature ->
-                onValueChange(setting.copy(temperature = newTemperature.coerceIn(0f, 1f)))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = "0.7",
-        )
-    }
-
-    // Speed
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_speed)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_fish_audio_speed_description)) }
-    ) {
-        OutlinedNumberInput(
-            value = setting.speed,
-            onValueChange = { newSpeed ->
-                onValueChange(setting.copy(speed = newSpeed.coerceIn(0.5f, 2f)))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = "1.0",
-        )
-    }
-}
-
-private fun CardGroupScope.stepTTSItems(
-    setting: TTSProviderSetting.Step,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    // API Key
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text("从阶跃星辰官网获取密钥: platform.stepfun.com/interface-key") }
-    ) {
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { newApiKey ->
-                onValueChange(setting.copy(apiKey = newApiKey))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("从阶跃星辰官网获取密钥") },
-        )
-    }
-
-    // Base URL
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { newBaseUrl ->
-                onValueChange(setting.copy(baseUrl = newBaseUrl))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.stepfun.com") }
-        )
-    }
-
-    // Model
-    val models = listOf(
-        "step-tts-mini" to "step-tts-mini (轻量, 便宜)",
-        "step-tts-vivid" to "step-tts-vivid (情感丰富)",
-        "stepaudio-2.5-tts" to "stepaudio-2.5-tts (语境感知, 支持 instruction)",
-        "step-tts-2" to "step-tts-2 (上一代)",
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_model)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_model_description)) }
-    ) {
-        SelectTextField(
-            value = setting.model,
-            options = models,
-            onValueChange = { newModel ->
-                onValueChange(setting.copy(model = newModel))
-            },
-            onOptionSelected = { (modelId, _) ->
-                onValueChange(setting.copy(model = modelId))
-            },
-            optionToString = { (_, description) -> description },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Voice
-    // 部分常用 voice-id, 完整列表见官方开发指南
-    // https://platform.stepfun.com/docs/zh/guides/developer/tts
-    val voices = listOf(
-        "elegantgentle-female" to "气质温婉 (elegantgentle-female)",
-        "livelybreezy-female" to "活力轻快 (livelybreezy-female)",
-        "energeticconfident-female" to "活力自信 (energeticconfident-female)",
-        "jingdiannvsheng" to "经典女声 (jingdiannvsheng)",
-        "wenroushunv" to "温柔熟女 (wenroushunv)",
-        "tianmeinvsheng" to "甜美女声 (tianmeinvsheng)",
-        "qingchunshaonv" to "清纯少女 (qingchunshaonv)",
-        "wenrounvsheng" to "温柔女声 (wenrounvsheng)",
-        "ruanmengnvsheng" to "软萌女生 (ruanmengnvsheng)",
-        "youyanvsheng" to "优雅女生 (youyanvsheng)",
-        "lengyanyujie" to "冷艳御姐 (lengyanyujie)",
-        "shuangkuaijiejie" to "爽快姐姐 (shuangkuaijiejie)",
-        "wenjingxuejie" to "文静学姐 (wenjingxuejie)",
-        "linjiajiejie" to "邻家姐姐 (linjiajiejie)",
-        "linjiameimei" to "邻家妹妹 (linjiameimei)",
-        "zhixingjiejie" to "知性姐姐 (zhixingjiejie)",
-        "cixingnansheng" to "磁性男声 (cixingnansheng)",
-        "wenrounansheng" to "温柔男声 (wenrounansheng)",
-        "yuanqinansheng" to "元气男声 (yuanqinansheng)",
-        "zhengpaiqingnian" to "正派青年 (zhengpaiqingnian)",
-        "ruyananshi" to "儒雅男士 (ruyananshi)",
-        "boyinnansheng" to "播音男声 (boyinnansheng)",
-        "shenchennanyin" to "深沉男音 (shenchennanyin)",
-        "shuangkuainansheng" to "爽快男声 (shuangkuainansheng)",
-        "ganliannvsheng" to "干练女声 (ganliannvsheng)",
-        "qinhenvsheng" to "亲切女声 (qinhenvsheng)",
-        "huolinvsheng" to "活力女声 (huolinvsheng)",
-        "jilingshaonv" to "机灵少女 (jilingshaonv)",
-        "yuanqishaonv" to "元气少女 (yuanqishaonv)",
-        "wenrougongzi" to "温柔公子 (wenrougongzi)",
-        "qingniandaxuesheng" to "青年大学生 (qingniandaxuesheng)",
-    )
-
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
-    ) {
-        SelectTextField(
-            value = setting.voice,
-            options = voices,
-            onValueChange = { newVoice ->
-                onValueChange(setting.copy(voice = newVoice))
-            },
-            onOptionSelected = { (voiceId, _) ->
-                onValueChange(setting.copy(voice = voiceId))
-            },
-            optionToString = { (_, description) -> description },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Response Format
-    val formats = listOf("mp3", "wav", "pcm", "opus", "flac")
-
-    formItem(
-        headlineContent = { Text("Response Format") },
-        supportingContent = { Text("音频编码格式 (注意 StepFun API 字段名为 camelCase)") }
-    ) {
-        SelectTextField(
-            value = setting.responseFormat,
-            options = formats,
-            onValueChange = { newFormat ->
-                onValueChange(setting.copy(responseFormat = newFormat))
-            },
-            onOptionSelected = { format ->
-                onValueChange(setting.copy(responseFormat = format))
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Speed
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_speed)) },
-        supportingContent = { Text("语速 (0.5 - 2.0, 1.0 为正常)") }
-    ) {
-        OutlinedNumberInput(
-            value = setting.speed,
-            onValueChange = { newSpeed ->
-                if (newSpeed in 0.5f..2.0f) {
-                    onValueChange(setting.copy(speed = newSpeed))
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = stringResource(R.string.setting_tts_page_speed)
-        )
-    }
-
-    // Volume
-    formItem(
-        headlineContent = { Text("Volume") },
-        supportingContent = { Text("音量 (0.1 - 2.0, 1.0 为正常)") }
-    ) {
-        OutlinedNumberInput(
-            value = setting.volume,
-            onValueChange = { newVolume ->
-                if (newVolume in 0.1f..2.0f) {
-                    onValueChange(setting.copy(volume = newVolume))
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = "Volume"
-        )
-    }
-
-    // Sample Rate
-    val sampleRates = listOf(8000, 16000, 22050, 24000)
-
-    formItem(
-        headlineContent = { Text("Sample Rate") },
-        supportingContent = { Text("采样率 (Hz)") }
-    ) {
-        SelectTextField(
-            value = setting.sampleRate.toString(),
-            options = sampleRates,
-            readOnly = true,
-            onOptionSelected = { rate ->
-                onValueChange(setting.copy(sampleRate = rate))
-            },
-            optionToString = { rate -> "$rate Hz" },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Instruction (仅 stepaudio-2.5-tts 生效)
-    formItem(
-        headlineContent = { Text("Instruction") },
-        supportingContent = { Text("全局语境指令, 仅 stepaudio-2.5-tts 生效 (≤200 字符, 留空不下发)") }
-    ) {
-        OutlinedTextField(
-            value = setting.instruction,
-            onValueChange = { newInstruction ->
-                // 服务端上限 200 字符, 客户端做一层保护
-                if (newInstruction.length <= 200) {
-                    onValueChange(setting.copy(instruction = newInstruction))
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("例如: 语气温柔, 语速偏慢") },
-            minLines = 2,
-            maxLines = 4,
-        )
-    }
-}
-
-private fun CardGroupScope.volcengineTTSItems(
-    setting: TTSProviderSetting.Volcengine,
-    onValueChange: (TTSProviderSetting) -> Unit
-) {
-    formItem(
-        headlineContent = { Text("API Key") },
-        supportingContent = { Text("请填写豆包语音控制台的 API Key，不是火山方舟控制台的 API Key。") }
-    ) {
-        var keyVisible by remember(setting.id) { mutableStateOf(false) }
-        OutlinedTextField(
-            value = setting.apiKey,
-            onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { keyVisible = !keyVisible }) {
+                IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
                     Icon(
-                        imageVector = if (keyVisible) HugeIcons.ViewOff else HugeIcons.View,
-                        contentDescription = if (keyVisible) "隐藏 API Key" else "显示 API Key",
+                        imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = visibilityToggleDescription(apiKeyVisible)
                     )
                 }
             },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
         )
     }
-    formItem(headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) }) {
+
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_base_url)) },
+        description = { Text(stringResource(R.string.setting_tts_page_base_url_description)) }
+    ) {
         OutlinedTextField(
             value = setting.baseUrl,
-            onValueChange = { onValueChange(setting.copy(baseUrl = it)) },
-            placeholder = { Text("https://openspeech.bytedance.com") },
-            singleLine = true,
+            onValueChange = { newBaseUrl ->
+                onValueChange(setting.copy(baseUrl = newBaseUrl))
+            },
             modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("https://dashscope.aliyuncs.com/api/v1") },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
         )
     }
-    formItem(
-        headlineContent = { Text("资源 ID") },
-        supportingContent = { Text("需与已开通的服务和音色匹配，默认 seed-tts-2.0。") }
+
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_model)) },
+        description = { Text(stringResource(R.string.setting_tts_page_model_description)) }
     ) {
         OutlinedTextField(
-            value = setting.resourceId,
-            onValueChange = { onValueChange(setting.copy(resourceId = it)) },
-            singleLine = true,
+            value = setting.model,
+            onValueChange = { newModel ->
+                onValueChange(setting.copy(model = newModel))
+            },
             modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("qwen3-tts-flash") },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
         )
     }
-    formItem(
-        headlineContent = { Text("音色 ID") },
-        supportingContent = { Text("填写控制台中的音色 ID，默认使用 VV 音色。") }
-    ) {
-        OutlinedTextField(
-            value = setting.speaker,
-            onValueChange = { onValueChange(setting.copy(speaker = it)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+
+    if (showVoiceFields) {
+        var voiceExpanded by remember { mutableStateOf(false) }
+        val voices = listOf(
+            "Cherry", "Serene", "Ethan", "Chelsie",
+            "Momo", "Vivian", "Moon", "Maia", "Kai",
+            "Nofish", "Bella", "Jennifer", "Ryan",
+            "Katerina", "Aiden", "Eldric Sage", "Mia",
+            "Mochi", "Bellona", "Vincent", "Bunny",
+            "Neil", "Elias", "Arthur", "Nini"
         )
-    }
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_speed)) },
-        supportingContent = { Text("范围 -50～100，0 为正常语速，-50 为半速，100 为两倍速。") }
-    ) {
-        OutlinedNumberInput(
-            value = setting.speechRate,
-            onValueChange = { onValueChange(setting.copy(speechRate = it.coerceIn(-50, 100))) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_voice)) },
+            description = { Text(stringResource(R.string.setting_tts_page_voice_description)) }
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = voiceExpanded,
+                onExpandedChange = { voiceExpanded = !voiceExpanded }
+            ) {
+                OutlinedTextField(
+                    value = setting.voice,
+                    onValueChange = { newVoice ->
+                        onValueChange(setting.copy(voice = newVoice))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceExpanded)
+                    },
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+                ExposedDropdownMenu(
+                    expanded = voiceExpanded,
+                    onDismissRequest = { voiceExpanded = false }
+                ) {
+                    voices.forEach { voice ->
+                        DropdownMenuItem(
+                            text = { Text(voice) },
+                            onClick = {
+                                voiceExpanded = false
+                                onValueChange(setting.copy(voice = voice))
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        var languageExpanded by remember { mutableStateOf(false) }
+        val languageTypes = listOf("Auto", "Chinese", "English", "Japanese", "Korean")
+
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_language_type)) },
+            description = { Text(stringResource(R.string.setting_tts_page_language_type_description)) }
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = languageExpanded,
+                onExpandedChange = { languageExpanded = !languageExpanded }
+            ) {
+                OutlinedTextField(
+                    value = setting.languageType,
+                    onValueChange = { newLanguageType ->
+                        onValueChange(setting.copy(languageType = newLanguageType))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = languageExpanded)
+                    },
+                    shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+                )
+                ExposedDropdownMenu(
+                    expanded = languageExpanded,
+                    onDismissRequest = { languageExpanded = false }
+                ) {
+                    languageTypes.forEach { languageType ->
+                        DropdownMenuItem(
+                            text = { Text(languageType) },
+                            onClick = {
+                                languageExpanded = false
+                                onValueChange(setting.copy(languageType = languageType))
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
-private fun CardGroupScope.deepSeekTTSItems(
-    setting: TTSProviderSetting.DeepSeek,
+@Composable
+private fun ElevenLabsTTSConfiguration(
+    setting: TTSProviderSetting.ElevenLabs,
+    showVoiceFields: Boolean,
     onValueChange: (TTSProviderSetting) -> Unit
 ) {
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_api_key)) },
-        supportingContent = { Text("DeepSeek 开放平台的 API Key") }
+    // API Key
+    var apiKeyVisible by remember { mutableStateOf(false) }
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_api_key)) },
+        description = { Text(stringResource(R.string.setting_tts_page_api_key_description_elevenlabs)) }
     ) {
         OutlinedTextField(
             value = setting.apiKey,
-            onValueChange = { onValueChange(setting.copy(apiKey = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("sk-...") },
-            singleLine = true,
+            onValueChange = { newApiKey ->
+                onValueChange(setting.copy(apiKey = newApiKey))
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) apiKeyVisible = false },
+            placeholder = { Text("xi-...") },
+            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                    Icon(
+                        imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = visibilityToggleDescription(apiKeyVisible)
+                    )
+                }
+            },
+            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
         )
     }
 
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_base_url)) },
-        supportingContent = { Text("请求地址为 {Base URL}/v1/tools/tts") }
-    ) {
-        OutlinedTextField(
-            value = setting.baseUrl,
-            onValueChange = { onValueChange(setting.copy(baseUrl = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("https://api.deepseek.com") },
-            singleLine = true,
-        )
+    if (showVoiceFields) {
+        // Voice ID
+        FormItem(
+            label = { Text(stringResource(R.string.setting_tts_page_voice_id)) },
+            description = { Text(stringResource(R.string.setting_tts_page_voice_id_description_elevenlabs)) }
+        ) {
+            OutlinedTextField(
+                value = setting.voiceId,
+                onValueChange = { newVoiceId ->
+                    onValueChange(setting.copy(voiceId = newVoiceId))
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("21m00Tcm4TlvDq8ikWAM") },
+                shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+            )
+        }
     }
 
-    val voices = listOf(
-        "stella" to "Stella（女声）",
-        "tide" to "Tide（男声）",
+    // Model ID
+    var modelExpanded by remember { mutableStateOf(false) }
+    val models = listOf(
+        "eleven_multilingual_v2",
+        "eleven_flash_v2_5",
+        "eleven_turbo_v2_5",
+        "eleven_monolingual_v1"
     )
-    formItem(
-        headlineContent = { Text(stringResource(R.string.setting_tts_page_voice)) },
-        supportingContent = { Text("语种根据文本自动识别，不支持调节语速") }
+
+    FormItem(
+        label = { Text(stringResource(R.string.setting_tts_page_model)) },
+        description = { Text(stringResource(R.string.setting_tts_page_model_description_elevenlabs)) }
     ) {
-        SelectTextField(
-            value = setting.voiceId,
-            options = voices,
-            onValueChange = { onValueChange(setting.copy(voiceId = it)) },
-            onOptionSelected = { (voiceId, _) -> onValueChange(setting.copy(voiceId = voiceId)) },
-            optionToString = { (_, label) -> label },
-            modifier = Modifier.fillMaxWidth()
-        )
+        ExposedDropdownMenuBox(
+            expanded = modelExpanded,
+            onExpandedChange = { modelExpanded = !modelExpanded }
+        ) {
+            OutlinedTextField(
+                value = setting.modelId,
+                onValueChange = { newModel ->
+                    onValueChange(setting.copy(modelId = newModel))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelExpanded)
+                },
+                shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
+            )
+            ExposedDropdownMenu(
+                expanded = modelExpanded,
+                onDismissRequest = { modelExpanded = false }
+            ) {
+                models.forEach { model ->
+                    DropdownMenuItem(
+                        text = { Text(model) },
+                        onClick = {
+                            modelExpanded = false
+                            onValueChange(setting.copy(modelId = model))
+                        }
+                    )
+                }
+            }
+        }
     }
 }
+

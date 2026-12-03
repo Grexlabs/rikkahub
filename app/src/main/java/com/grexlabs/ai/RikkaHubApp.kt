@@ -36,6 +36,7 @@ import com.grexlabs.ai.data.sync.BackupManager
 import com.grexlabs.ai.data.sync.RestoreFailedException
 import com.grexlabs.ai.di.appModule
 import com.grexlabs.ai.di.dataSourceModule
+import com.grexlabs.ai.di.portedUiModule
 import com.grexlabs.ai.di.repositoryModule
 import com.grexlabs.ai.di.viewModelModule
 import com.grexlabs.ai.service.MediaCreationService
@@ -78,7 +79,7 @@ class RikkaHubApp : Application() {
             androidLogger()
             androidContext(this@RikkaHubApp)
             workManagerFactory()
-            modules(appModule, viewModelModule, dataSourceModule, repositoryModule)
+            modules(appModule, viewModelModule, dataSourceModule, repositoryModule, portedUiModule)
         }
         this.createNotificationChannel()
 
