@@ -21,7 +21,7 @@ import com.grexlabs.ai.data.datastore.findTextSelectionAction
 import com.grexlabs.ai.data.datastore.getTextSelectionActionModel
 import com.grexlabs.ai.data.datastore.resolveTextSelectionAssistant
 import com.grexlabs.ai.data.model.Assistant
-import com.grexlabs.ai.Screen.AssistantMemory
+import com.grexlabs.ai.data.model.AssistantMemory
 import com.grexlabs.ai.data.repository.MemoryRepository
 import com.grexlabs.ai.service.defaultChatInputTransformers
 import com.grexlabs.ai.service.defaultChatOutputTransformers

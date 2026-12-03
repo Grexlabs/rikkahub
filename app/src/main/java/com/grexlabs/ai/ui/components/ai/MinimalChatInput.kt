@@ -249,6 +249,8 @@ import com.grexlabs.ai.data.repository.ChatAttachmentManager
 import com.grexlabs.ai.data.repository.WorkspaceRepository
 import me.rerere.workspace.WorkspaceFileEntry
 import com.grexlabs.ai.utils.JsonInstantPretty
+import com.grexlabs.ai.utils.getFileNameFromUri
+import com.grexlabs.ai.utils.getFileMimeType
 import com.grexlabs.ai.utils.jsonPrimitiveOrNull
 import com.grexlabs.ai.data.files.FileUtils.getFileNameFromUri
 import kotlinx.serialization.json.contentOrNull
@@ -4251,6 +4253,7 @@ private fun skillDisplayName(option: LocalToolOption): String = when (option) {
     LocalToolOption.SkillMaker -> "Skill Maker"
     LocalToolOption.ChatFiles -> "Files"
     LocalToolOption.PythonEngine -> "Python"
+    else -> option::class.simpleName ?: "Tool"
 }
 
 /**

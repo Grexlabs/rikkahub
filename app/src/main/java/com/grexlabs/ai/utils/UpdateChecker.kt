@@ -22,6 +22,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 private const val API_URL = "https://updates.rikka-ai.com/"
+private const val PREFS_NAME = "update_checker"
+private const val KEY_IGNORED_VERSION = "ignored_version"
 
 class UpdateChecker(
     private val client: OkHttpClient,
@@ -29,13 +31,41 @@ class UpdateChecker(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val _isForcedCheck = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val isForcedCheck: kotlinx.coroutines.flow.StateFlow<Boolean> = _isForcedCheck
+    val checkTrigger = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+    )
+
+    fun requestCheck(force: Boolean = false) {
+        _isForcedCheck.value = force
+        checkTrigger.tryEmit(Unit)
+    }
+
+    fun clearForcedCheck() {
+        _isForcedCheck.value = false
+    }
+
+    fun isUpdateIgnored(context: Context, version: String, forceCheck: Boolean = false): Boolean {
+        if (forceCheck) return false
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_IGNORED_VERSION, null) == version
+    }
+
+    fun ignoreUpdate(context: Context, version: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_IGNORED_VERSION, version)
+            .apply()
+    }
+
     val updateState: StateFlow<UiState<UpdateInfo>> = checkUpdate().stateIn(
         scope = appScope,
         started = SharingStarted.Lazily,
         initialValue = UiState.Loading,
     )
 
-    private fun checkUpdate(): Flow<UiState<UpdateInfo>> = flow {
+    suspend fun checkUpdate(): Flow<UiState<UpdateInfo>> = flow {
         emit(UiState.Loading)
         emit(
             UiState.Success(

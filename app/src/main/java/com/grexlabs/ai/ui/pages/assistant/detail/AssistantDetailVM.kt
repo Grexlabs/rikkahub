@@ -21,7 +21,7 @@ import com.grexlabs.ai.data.datastore.getCurrentAssistant
 import com.grexlabs.ai.data.db.dao.ChatEpisodeDAO
 import com.grexlabs.ai.data.db.entity.ChatEpisodeEntity
 import com.grexlabs.ai.data.model.Assistant
-import com.grexlabs.ai.Screen.AssistantMemory
+import com.grexlabs.ai.data.model.AssistantMemory
 import com.grexlabs.ai.data.model.Avatar
 import com.grexlabs.ai.data.model.Tag
 import com.grexlabs.ai.data.repository.AppStorageRepository

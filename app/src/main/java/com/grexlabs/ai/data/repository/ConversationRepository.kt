@@ -15,6 +15,7 @@ import me.rerere.ai.ui.UIMessage
 import com.grexlabs.ai.data.datastore.ConversationSortOrder
 import com.grexlabs.ai.data.db.AppDatabase
 import com.grexlabs.ai.data.db.dao.ConversationDAO
+import com.grexlabs.ai.data.db.dao.UsageStatsDAO
 import com.grexlabs.ai.data.db.dao.FavoriteDAO
 import com.grexlabs.ai.data.db.dao.MessageNodeDAO
 import com.grexlabs.ai.data.db.entity.ConversationEntity
@@ -35,6 +36,7 @@ class ConversationRepository(
     private val database: AppDatabase,
     private val filesManager: FilesManager,
     private val messageFtsManager: MessageFtsManager,
+    private val usageStatsDAO: UsageStatsDAO? = null,
 ) {
     companion object {
         private const val PAGE_SIZE = 20
@@ -464,8 +466,24 @@ class ConversationRepository(
         )
     }
 
-    suspend fun updateTitle(conversationId: Uuid, title: String) {
-        conversationDAO.updateTitle(conversationId.toString(), title)
+    suspend fun updateTitle(
+        conversationId: Uuid,
+        title: String,
+        updateAt: java.time.Instant? = null,
+    ) {
+        if (updateAt == null) {
+            conversationDAO.updateTitle(conversationId.toString(), title)
+        } else {
+            getConversationById(conversationId)?.let { conversation ->
+                updateConversation(conversation.copy(title = title, updateAt = updateAt))
+            }
+        }
+    }
+
+    suspend fun togglePinStatus(conversationId: Uuid) {
+        getConversationById(conversationId)?.let { conversation ->
+            updateConversation(conversation.copy(isPinned = !conversation.isPinned))
+        }
     }
 
     suspend fun updateCustomSystemPrompt(conversationId: Uuid, customSystemPrompt: String?) {
@@ -557,6 +575,11 @@ class ConversationRepository(
             )
         }
         messageNodeDAO.insertAll(entities)
+    }
+
+    /** Add token usage to persistent cumulative counters */
+    suspend fun addTokenUsage(inputTokens: Long, outputTokens: Long, cachedTokens: Long) {
+        usageStatsDAO?.addTokenUsage(inputTokens, outputTokens, cachedTokens)
     }
 }
 

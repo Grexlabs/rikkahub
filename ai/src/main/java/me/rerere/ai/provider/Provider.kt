@@ -39,6 +39,16 @@ interface Provider<T : ProviderSetting> {
         error("Embedding generation is not supported")
     }
 
+    /**
+     * Runs the provider's tokenizer against the same request shape used for generation when the
+     * provider exposes a count endpoint. Null means counting is unsupported or unavailable.
+     */
+    suspend fun countInputTokens(
+        providerSetting: T,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): Int? = null
+
     suspend fun generateImage(
         providerSetting: ProviderSetting,
         params: ImageGenerationParams,
@@ -70,6 +80,8 @@ data class TextGenerationParams(
     val topP: Float? = null,
     val maxTokens: Int? = null,
     val tools: List<Tool> = emptyList(),
+    val builtInTools: Set<BuiltInTools> = emptySet(),
+    val thinkingBudget: Int? = null,
     val reasoningLevel: ReasoningLevel = ReasoningLevel.OFF,
     val customHeaders: List<CustomHeader> = emptyList(),
     val customBody: List<CustomBody> = emptyList(),

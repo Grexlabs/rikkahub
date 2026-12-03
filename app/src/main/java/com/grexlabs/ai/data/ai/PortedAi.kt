@@ -38,8 +38,8 @@ import com.grexlabs.ai.utils.SkillExportImport
 import com.grexlabs.ai.utils.applyPlaceholders
 import java.io.File
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
+import java.time.LocalDate as JvmLocalDate
+import java.time.LocalDateTime as JvmLocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.TextStyle
@@ -688,11 +688,11 @@ interface GenerationRuntimeInfo {
 }
 
 class AndroidGenerationRuntimeInfo(
-    private val today: () -> LocalDate = LocalDate::now,
+    private val today: () -> JvmLocalDate = JvmLocalDate::now,
     private val zoneId: () -> ZoneId = ZoneId::systemDefault,
 ) : GenerationRuntimeInfo {
     override fun isToday(instant: Instant): Boolean {
-        return LocalDateTime.ofInstant(instant, zoneId()).toLocalDate() == today()
+        return JvmLocalDateTime.ofInstant(instant, zoneId()).toLocalDate() == today()
     }
 
     override fun episodicMemoryGroup(timestampMillis: Long): String {
@@ -704,8 +704,8 @@ class AndroidGenerationRuntimeInfo(
 }
 
 internal fun episodicMemoryGroupForDate(
-    memoryDate: LocalDate,
-    today: LocalDate,
+    memoryDate: JvmLocalDate,
+    today: JvmLocalDate,
 ): String {
     val yesterday = today.minusDays(1)
     val lastWeek = today.minusWeeks(1)
@@ -1339,7 +1339,7 @@ class MemorySearchService(
                     temperature = 0.2f,
                 ),
             )
-            response.choices.firstOrNull()?.message?.toContentText()
+            response.message.toContentText()
                 ?.lineSequence()
                 ?.map { line ->
                     line.trim()
@@ -1393,7 +1393,7 @@ class MemorySearchService(
                     temperature = 0.2f,
                 ),
             )
-            response.choices.firstOrNull()?.message?.toContentText()?.trim()?.takeIf { it.isNotBlank() }?.take(700)
+            response.message.toContentText()?.trim()?.takeIf { it.isNotBlank() }?.take(700)
         }.getOrElse { throwable ->
             if (throwable is CancellationException) throw throwable
             null
@@ -1451,7 +1451,7 @@ class MemorySearchService(
                     temperature = 0.1f,
                 ),
             )
-            response.choices.firstOrNull()?.message?.toContentText()?.trim()?.takeIf { it.isNotBlank() }?.take(900)
+            response.message.toContentText()?.trim()?.takeIf { it.isNotBlank() }?.take(900)
         }.getOrElse { throwable ->
             if (throwable is CancellationException) throw throwable
             null
@@ -3501,9 +3501,10 @@ class GenerationHandler(
                         providerSetting = provider,
                         messages = internalMessages,
                         params = params
-                    ).collect {
-                        messages = messages.handleMessageChunk(chunk = it, model = model)
-                it.usage?.let { usage ->
+                    ).collect { chunk ->
+                        messages = messages.handleMessageChunk(chunk = chunk, model = model)
+                (chunk as? me.rerere.ai.ui.StreamChunk.Usage)?.let { usageChunk ->
+                    val usage = usageChunk.usage
                     transformedUsage?.let { estimate ->
                         onContextUsage(
                             ContextTokenEstimator.reconcileProviderCount(
@@ -3870,7 +3871,7 @@ class GenerationHandler(
                     )
                 ),
             )
-            val translatedText = chunk.choices.firstOrNull()?.message?.toContentText() ?: ""
+            val translatedText = chunk.message.toContentText() ?: ""
 
             if (translatedText.isNotBlank()) {
                 onStreamUpdate?.invoke(translatedText)

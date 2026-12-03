@@ -35,12 +35,14 @@ val viewModelModule = module {
             id = params.get(),
             context = get(),
             settingsStore = get(),
+            conversationRepo = get(),
+            chatAttachmentRepository = get(),
+            memoryRepository = get(),
             chatService = get(),
             updateChecker = get(),
-            analytics = get(),
-            filesManager = get(),
-            favoriteRepository = get(),
-            backgroundShellManager = get(),
+            appScope = get(),
+            appStorageRepository = get(),
+            modelMetadataResolver = get(),
         )
     }
     viewModelOf(::ChatDrawerVM)
@@ -53,10 +55,11 @@ val viewModelModule = module {
             id = it.get(),
             settingsStore = get(),
             memoryRepository = get(),
-            memoryConsolidationScheduler = get(),
-            filesManager = get(),
-            skillManager = get(),
-            workspaceRepository = get(),
+            conversationRepository = get(),
+            chatEpisodeDAO = get(),
+            providerManager = get(),
+            appStorageRepository = get(),
+            embeddingService = get(),
         )
     }
     viewModel<MemoryFileVM> {

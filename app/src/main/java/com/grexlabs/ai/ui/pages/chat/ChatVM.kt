@@ -48,7 +48,7 @@ import com.grexlabs.ai.data.datastore.SettingsStore
 import com.grexlabs.ai.data.datastore.resolveConversationContext
 import com.grexlabs.ai.data.model.Assistant
 import com.grexlabs.ai.data.model.AssistantAffectScope
-import com.grexlabs.ai.Screen.AssistantMemory
+import com.grexlabs.ai.data.model.AssistantMemory
 import com.grexlabs.ai.data.model.Avatar
 import com.grexlabs.ai.data.model.Conversation
 import com.grexlabs.ai.data.model.replaceRegexes
@@ -327,7 +327,9 @@ class ChatVM(
     val generationDoneFlow: SharedFlow<Uuid> = chatService.generationDoneFlow
 
     fun stopGeneration() {
-        chatService.stopGeneration(_conversationId)
+        viewModelScope.launch {
+            chatService.stopGeneration(_conversationId)
+        }
     }
 
     // MCP管理器 (从ChatService获取)
@@ -599,11 +601,14 @@ class ChatVM(
     }
 
     fun deleteConversation(conversation: Conversation) {
-        chatService.deleteConversation(conversation)
+        viewModelScope.launch {
+            chatService.deleteConversation(conversation.id)
+        }
     }
 
     fun undoDeleteConversation(conversationId: Uuid): Boolean {
-        return chatService.undoDeleteConversation(conversationId)
+        // grexlabs ChatService has no deletion ledger; undo reports failure
+        return false
     }
 
     fun updatePinnedStatus(conversation: Conversation) {

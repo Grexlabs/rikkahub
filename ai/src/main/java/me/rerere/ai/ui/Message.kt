@@ -41,6 +41,10 @@ data class UIMessage(
     val isSynthetic: Boolean = false,
     // Links messages from same generation for multi-node turn versioning
     val versionTag: String? = null,
+    // Memories injected into this request (for context meter / message details)
+    val usedMemories: List<UsedMemory> = emptyList(),
+    // Lorebook entries injected into this request
+    val usedLorebookEntries: List<UsedLorebookEntry> = emptyList(),
 ) {
     fun summaryAsText(maxLength: Int = Int.MAX_VALUE): String {
         val text = "[${role.name}]: " + parts.joinToString(separator = "\n") { part ->

@@ -62,6 +62,10 @@ data class Settings(
     val translateModeId: Uuid = Uuid.random(),
     val translatePrompt: String = DEFAULT_TRANSLATION_PROMPT,
     val translateThinkingBudget: Int = 0,
+    val titleThinkingBudget: Int = 0,
+    val summarizerThinkingBudget: Int = 0,
+    val subagentThinkingBudget: Int = 0,
+    val ocrThinkingBudget: Int = 0,
     // 翻译页的目标语言，存 BCP 47 语言标签
     val translateTargetLanguage: String = "zh-CN",
     val enableSuggestion: Boolean = true,
@@ -185,6 +189,7 @@ data class DisplaySetting(
     val newChatContentStyle: NewChatContentStyle = NewChatContentStyle.ACTIONS,
     val newChatShowAvatar: Boolean = true,
     val chatToolbarAtBottom: Boolean = false,
+    val chatFullScreen: Boolean = true,
     val sttReplaceModelIcon: Boolean = false,
     val providerViewMode: ProviderViewMode = ProviderViewMode.LIST,
     val rpStyleRules: List<RpStyleRule> = emptyList(),

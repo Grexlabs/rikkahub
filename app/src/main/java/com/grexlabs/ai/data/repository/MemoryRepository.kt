@@ -155,30 +155,6 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
     private fun invalidPath(path: String) = MemoryWriteResult.Rejected(
         "Invalid path \"$path\". Use an absolute path ending in .md, e.g. /topics/food.md."
     )
-}
-
-/** 助手读写的记忆库：开启全局记忆后所有助手共用一份 */
-val Assistant.memoryId: String
-    get() = if (useGlobalMemory) MemoryRepository.GLOBAL_MEMORY_ID else id.toString()
-
-private fun MemoryFileEntity.toMemoryFile() = MemoryFile(path = path, content = content, updatedAt = updatedAt)
-
-// 删掉的是完整一行时连换行一起去掉，不留空行
-private fun String.replaceAt(index: Int, length: Int, replacement: String): String {
-    var start = index
-    var end = index + length
-    if (replacement.isEmpty()) {
-        val atLineStart = start == 0 || this[start - 1] == '\n'
-        val atLineEnd = end == this.length || this[end] == '\n'
-        if (atLineStart && atLineEnd) {
-            if (end < this.length) {
-                end++
-            } else if (start > 0) {
-                start--
-            }
-        }
-    }
-    return substring(0, start) + replacement + substring(end)
 
     // ---- lastchat UI compatibility shims (TODO(memory-port): port entity-based memory) ----
     fun getMemoriesOfAssistantFlow(assistantId: String): kotlinx.coroutines.flow.Flow<List<com.grexlabs.ai.data.model.AssistantMemory>> =
@@ -220,6 +196,8 @@ private fun String.replaceAt(index: Int, length: Int, replacement: String): Stri
         query: String,
         limit: Int = 5,
         similarityThreshold: Float = 0.5f,
+        includeCore: Boolean = true,
+        includeEpisodes: Boolean = true,
     ): List<Pair<com.grexlabs.ai.data.model.AssistantMemory, Float>> = emptyList()
 
     suspend fun retrieveRelevantMemories(
@@ -227,9 +205,42 @@ private fun String.replaceAt(index: Int, length: Int, replacement: String): Stri
         query: String,
         limit: Int = 5,
         similarityThreshold: Float = 0.5f,
+        includeCore: Boolean = true,
+        includeEpisodes: Boolean = true,
     ): List<com.grexlabs.ai.data.model.AssistantMemory> = emptyList()
 
-    suspend fun regenerateEmbeddings(assistantId: String) {}
+    suspend fun regenerateEmbeddings(
+        assistantId: String,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): Pair<Int, Int> {
+        onProgress(0, 0)
+        return 0 to 0
+    }
 
     suspend fun embedMissingMemories(assistantId: String): Pair<Int, Int> = 0 to 0
+}
+
+/** 助手读写的记忆库：开启全局记忆后所有助手共用一份 */
+val Assistant.memoryId: String
+    get() = if (useGlobalMemory) MemoryRepository.GLOBAL_MEMORY_ID else id.toString()
+
+private fun MemoryFileEntity.toMemoryFile() = MemoryFile(path = path, content = content, updatedAt = updatedAt)
+
+// 删掉的是完整一行时连换行一起去掉，不留空行
+private fun String.replaceAt(index: Int, length: Int, replacement: String): String {
+    var start = index
+    var end = index + length
+    if (replacement.isEmpty()) {
+        val atLineStart = start == 0 || this[start - 1] == '\n'
+        val atLineEnd = end == this.length || this[end] == '\n'
+        if (atLineStart && atLineEnd) {
+            if (end < this.length) {
+                end++
+            } else if (start > 0) {
+                start--
+            }
+        }
+    }
+    return substring(0, start) + replacement + substring(end)
+
 }

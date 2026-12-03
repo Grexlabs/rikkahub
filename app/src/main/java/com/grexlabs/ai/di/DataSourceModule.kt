@@ -330,4 +330,18 @@ val dataSourceModule = module {
     single<GrexlabsAPI> {
         get<Retrofit>().create(GrexlabsAPI::class.java)
     }
+
+    single {
+        com.grexlabs.ai.data.ai.models.ModelCatalogService(
+            context = get(),
+            httpClient = get(),
+            fileStore = get(),
+        )
+    }
+
+    single {
+        com.grexlabs.ai.data.ai.models.ModelMetadataResolver(
+            snapshotProvider = { get<com.grexlabs.ai.data.ai.models.ModelCatalogService>().snapshotOrNull() }
+        )
+    }
 }

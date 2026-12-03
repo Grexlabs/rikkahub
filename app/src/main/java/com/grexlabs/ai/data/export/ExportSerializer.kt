@@ -10,6 +10,8 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import com.grexlabs.ai.data.model.InjectionPosition
 import com.grexlabs.ai.data.model.Lorebook
+import com.grexlabs.ai.data.model.LorebookActivationType
+import com.grexlabs.ai.data.model.LorebookEntry
 import com.grexlabs.ai.data.model.PromptInjection
 import com.grexlabs.ai.utils.toLocalString
 import java.time.LocalDateTime
@@ -154,19 +156,18 @@ object LorebookSerializer : ExportSerializer<Lorebook> {
                 description = "",
                 enabled = true,
                 entries = stLorebook.entries.values.map { entry ->
-                    PromptInjection.RegexInjection(
+                    LorebookEntry(
                         id = Uuid.random(),
                         name = entry.comment.orEmpty().ifEmpty { entry.key.firstOrNull().orEmpty() },
+                        prompt = entry.content,
                         enabled = !entry.disable,
-                        priority = entry.order,
-                        position = mapSillyTavernPosition(entry.position),
-                        injectDepth = entry.depth,
-                        content = entry.content,
+                        injectionPosition = mapSillyTavernPosition(entry.position),
+                        depth = entry.depth,
+                        activationType = if (entry.constant) LorebookActivationType.ALWAYS else LorebookActivationType.KEYWORDS,
                         keywords = entry.key,
-                        useRegex = false, // SillyTavern 格式不支持 useRegex
+                        useRegex = false,
                         caseSensitive = entry.caseSensitive ?: false,
                         scanDepth = entry.scanDepth ?: 4,
-                        constantActive = entry.constant,
                     )
                 }
             )

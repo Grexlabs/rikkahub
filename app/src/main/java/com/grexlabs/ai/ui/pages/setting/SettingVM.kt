@@ -71,6 +71,10 @@ class SettingVM(
         }
     }
 
+    fun updateSettings(fn: (Settings) -> Settings) {
+        updateSettings(fn(settings.value))
+    }
+
     fun updateSettings(
         newSettings: Settings,
         afterPersist: (() -> Unit)? = null,

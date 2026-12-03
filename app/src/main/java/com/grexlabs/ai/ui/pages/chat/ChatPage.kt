@@ -181,7 +181,7 @@ import com.grexlabs.ai.data.ai.tools.toDefinitionPreviews
 import com.grexlabs.ai.data.ai.selectSmartMemoryContext
 import com.grexlabs.ai.data.ai.prompts.DEFAULT_LEARNING_MODE_PROMPT
 import com.grexlabs.ai.data.model.Assistant
-import com.grexlabs.ai.Screen.AssistantMemory
+import com.grexlabs.ai.data.model.AssistantMemory
 import com.grexlabs.ai.data.model.Conversation
 import com.grexlabs.ai.data.model.LorebookActivationType
 import com.grexlabs.ai.data.model.ModeAttachmentType
@@ -202,6 +202,8 @@ import com.grexlabs.ai.service.ChatPersistenceMode
 import com.grexlabs.ai.service.ContextManagementActivity
 import com.grexlabs.ai.ui.theme.AssistantChatTheme
 import com.grexlabs.ai.utils.base64Decode
+import com.grexlabs.ai.utils.getFileNameFromUri
+import com.grexlabs.ai.utils.getFileMimeType
 import com.grexlabs.ai.data.files.FileUtils.getFileNameFromUri
 import com.grexlabs.ai.data.files.FileUtils.getFileMimeType
 import com.grexlabs.ai.utils.navigateToChatPage
@@ -3314,7 +3316,6 @@ private fun rememberContextMeterUsage(
             com.grexlabs.ai.data.model.ContextPriority.CHAT_HISTORY -> 0.20
             com.grexlabs.ai.data.model.ContextPriority.BALANCED -> 0.40
             com.grexlabs.ai.data.model.ContextPriority.MEMORIES -> 0.65
-            else -> {}
         },
         observedMemoryTokenTotals = observedMemoryTokenTotals,
         conditionalContextCandidateTokens = conditionalContextCandidateTokens,

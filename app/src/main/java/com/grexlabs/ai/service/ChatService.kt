@@ -200,6 +200,7 @@ class ChatService(
         solution: ChatErrorSolution? = null,
     ) {
         if (error is CancellationException) return
+        _throwableErrors.tryEmit(error)
         _errors.update {
             it + ChatError(title = title, error = error, conversationId = conversationId, solution = solution)
         }
@@ -218,8 +219,20 @@ class ChatService(
     val generationDoneFlow: SharedFlow<Uuid> = _generationDoneFlow.asSharedFlow()
 
     fun cleanup() = runCatching { sessionManager.cleanup() }
+
+    data class ContextRefreshResult(
+        val success: Boolean,
+        val messagesSummarized: Int = 0,
+        val tokensSaved: Int = 0,
+        val errorResId: Int? = null,
+        val errorArgs: List<Any> = emptyList(),
+    )
+
     // ---- lastchat UI compatibility shims (TODO(memory-port): real impl) ----
-    val errorFlow: kotlinx.coroutines.flow.Flow<List<ChatError>> = _errors.asStateFlow()
+    private val _throwableErrors = kotlinx.coroutines.flow.MutableSharedFlow<Throwable>(
+        extraBufferCapacity = 16,
+    )
+    val errorFlow: kotlinx.coroutines.flow.SharedFlow<Throwable> = _throwableErrors.asSharedFlow()
 
     val resumingConversationIds: kotlinx.coroutines.flow.StateFlow<Set<Uuid>> =
         kotlinx.coroutines.flow.MutableStateFlow(emptySet())
@@ -227,19 +240,60 @@ class ChatService(
     val recentlyRestoredIds: kotlinx.coroutines.flow.StateFlow<Set<Uuid>> =
         kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 
-    val contextManagementActivity: kotlinx.coroutines.flow.StateFlow<String?> =
-        kotlinx.coroutines.flow.MutableStateFlow(null)
+    val contextManagementActivity:
+        kotlinx.coroutines.flow.StateFlow<Map<Uuid, ContextManagementActivity?>> =
+        kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
 
-    fun contextUsage(conversationId: Uuid): kotlinx.coroutines.flow.Flow<Int> =
-        kotlinx.coroutines.flow.flowOf(0)
+    val contextUsage:
+        kotlinx.coroutines.flow.StateFlow<Map<Uuid, me.rerere.ai.context.ContextUsageBreakdown?>> =
+        kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
 
-    fun getConversationPersistenceModeFlow(): kotlinx.coroutines.flow.Flow<String> =
-        kotlinx.coroutines.flow.flowOf("persist")
+    fun getConversationPersistenceModeFlow(
+        conversationId: Uuid,
+    ): kotlinx.coroutines.flow.Flow<ChatPersistenceMode> =
+        kotlinx.coroutines.flow.flowOf(ChatPersistenceMode.NORMAL)
 
-    suspend fun ensureConversationPersistenceMode(conversationId: Uuid, mode: String) {}
+    suspend fun ensureConversationPersistenceMode(conversationId: Uuid, mode: ChatPersistenceMode) {}
 
     suspend fun saveConversation(conversation: Conversation) {
         conversationRepo.updateConversation(conversation)
+    }
+
+    suspend fun saveConversation(
+        conversationId: Uuid,
+        conversation: Conversation,
+        preserveConsolidation: Boolean = false,
+    ) {
+        conversationRepo.updateConversation(conversation)
+    }
+
+    fun sendMessage(
+        conversationId: Uuid,
+        content: List<me.rerere.ai.ui.UIMessagePart>,
+        answer: Boolean = true,
+        persistenceMode: ChatPersistenceMode,
+    ) {
+        sendMessage(conversationId, content, answer)
+    }
+
+    fun regenerateAtMessage(
+        conversationId: Uuid,
+        message: me.rerere.ai.ui.UIMessage,
+        regenerateAssistantMsg: Boolean = true,
+    ) {
+        regenerateAtMessage(conversationId, message.id)
+    }
+
+    suspend fun generateTitle(
+        conversationId: Uuid,
+        conversation: Conversation,
+        force: Boolean = false,
+    ) {
+        generateTitle(conversationId, force)
+    }
+
+    suspend fun persistTemporaryConversation(conversationId: Uuid): Boolean {
+        return conversationRepo.getConversationById(conversationId) != null
     }
 
     suspend fun createConversation(
@@ -260,7 +314,12 @@ class ChatService(
         conversationRepo.getConversationById(conversationId)?.let { conversationRepo.deleteConversation(it) }
     }
 
-    suspend fun summarizeAndRefresh(conversationId: Uuid) {}
+    suspend fun summarizeAndRefresh(conversationId: Uuid): ContextRefreshResult {
+        return ContextRefreshResult(
+            success = false,
+            errorResId = com.grexlabs.ai.R.string.context_refresh_no_summarizer,
+        )
+    }
 
     suspend fun getCombinedMemoriesFlow(assistantId: String): kotlinx.coroutines.flow.Flow<List<com.grexlabs.ai.data.model.AssistantMemory>> =
         kotlinx.coroutines.flow.flowOf(emptyList())

@@ -80,7 +80,7 @@ import com.grexlabs.ai.Screen
 import com.grexlabs.ai.data.datastore.DEFAULT_ASSISTANTS_IDS
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.model.Assistant
-import com.grexlabs.ai.Screen.AssistantMemory
+import com.grexlabs.ai.data.model.AssistantMemory
 import com.grexlabs.ai.ui.components.nav.BackButton
 import com.grexlabs.ai.ui.components.nav.OneUITopAppBar
 import com.grexlabs.ai.ui.components.ui.FormItem

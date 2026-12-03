@@ -60,7 +60,9 @@ class AssistantOverlayVM(
 
     fun stopGeneration() {
         val id = _conversationId.value ?: return
-        chatService.stopGeneration(id)
+        viewModelScope.launch {
+            chatService.stopGeneration(id)
+        }
     }
 
     /** Regenerate the assistant reply for [message] (re-runs that turn). */

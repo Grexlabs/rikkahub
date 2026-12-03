@@ -170,13 +170,6 @@ data class FontSettings(
     val codeFont: FontConfig = FontConfig.DEFAULT_CODE
 )
 
-internal fun FontSettings.normalize(): FontSettings {
-    return copy(
-        useSameFontForHeadersAndContent = true,
-        contentFont = headerFont
-    )
-}
-
 // ============================================================================
 // New chat styles / provider view mode
 // ============================================================================

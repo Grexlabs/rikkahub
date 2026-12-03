@@ -14,11 +14,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
-import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.blurEffect
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurDefaults
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import com.grexlabs.ai.ui.theme.AppSurface
 import com.grexlabs.ai.ui.theme.LocalDarkMode
@@ -43,26 +43,24 @@ fun Modifier.lastChatBlurSource(): Modifier {
 }
 
 @Composable
-@OptIn(ExperimentalHazeApi::class)
 fun Modifier.lastChatBlurEffect(
     containerColor: Color,
     shape: Shape? = null,
 ): Modifier {
     val blur = LocalLastChatBlur.current
     val hazeState = blur.hazeState
-    val style = HazeMaterials.ultraThin(containerColor = containerColor)
+    val style = HazeBlurStyle {
+        blurRadius(HazeBlurDefaults.blurRadius)
+        backgroundColor(containerColor)
+    }
     val hostAttached = rememberHazeHostAttached()
     return if (blur.enabled && hazeState != null && hostAttached) {
         val clippedModifier = if (shape != null) this.clip(shape) else this
-        val effectModifier = clippedModifier.hazeEffect(state = hazeState) {
-            clipToAreasBounds = true
-            expandLayerBounds = false
-            forceInvalidateOnPreDraw = false
-            canDrawArea = { true }
-            blurEffect {
-                this.style = style
-            }
-        }
+        val effectModifier = clippedModifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = style,
+            expandLayerBounds = false,
+        )
         if (shape != null) {
             effectModifier.clip(shape)
         } else {

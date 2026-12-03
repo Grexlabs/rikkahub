@@ -17,10 +17,21 @@ import com.grexlabs.ai.R
 import com.grexlabs.ai.data.datastore.FontConfig
 import com.grexlabs.ai.data.datastore.FontSettings
 import com.grexlabs.ai.data.datastore.FontSource
-import com.grexlabs.ai.data.sync.DatabaseBackup.normalize
+import com.grexlabs.ai.data.datastore.normalize
 
 /** JetBrains Mono monospace font used by code/JSON/log views. */
 val JetBrainsMono: FontFamily = FontFamily(Font(R.font.jetbrains_mono))
+
+/** Alias matching lastchat's spelling used across ported UI files. */
+val JetbrainsMono: FontFamily = JetBrainsMono
+
+/** Plus Jakarta Sans (400/500/600/700) used as the default chat/app font. */
+val PlusJakartaSans = FontFamily(
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+)
 
 /**
  * Material 3 Expressive Typography using Google Sans Flex variable font.

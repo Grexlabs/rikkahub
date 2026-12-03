@@ -82,6 +82,59 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         }
     }
 
+    data class OcrMetadataResult(
+        val status: OcrStatus,
+        val promptText: String?,
+    )
+
+    suspend fun performOcrWithMetadata(
+        part: UIMessagePart.Image,
+        onBeforeProviderCall: (suspend () -> Unit)? = null,
+    ): OcrMetadataResult = runCatching {
+        cache.get(part.url)?.let { cachedResult ->
+            Log.i(TAG, "performOcrWithMetadata: Using cached result for ${part.url}")
+            return OcrMetadataResult(OcrStatus.CACHE_HIT, cachedResult)
+        }
+
+        val settings = get<SettingsStore>().settingsFlow.value
+        val model = settings.findModelById(settings.ocrModelId)
+            ?: return OcrMetadataResult(OcrStatus.UNAVAILABLE, null)
+        val providerSetting = model.findProvider(settings.providers)
+            ?: return OcrMetadataResult(OcrStatus.UNAVAILABLE, null)
+        onBeforeProviderCall?.invoke()
+        val provider = get<UsageRecorder>().wrap(
+            get<ProviderManager>().getProviderByType(providerSetting),
+            UsageTag(UsageSource.OCR),
+        )
+        val result = provider.generateText(
+            providerSetting = providerSetting,
+            messages = listOf(
+                UIMessage.system(settings.ocrPrompt),
+                UIMessage(
+                    role = MessageRole.USER,
+                    parts = listOf(UIMessagePart.Image(part.url))
+                )
+            ),
+            params = TextGenerationParams(
+                model = model,
+                customHeaders = model.customHeaders,
+                customBody = model.customBodies,
+            ),
+        )
+        val content = result.message.toText().ifBlank { "[ERROR, OCR failed]" }
+        val ocrResult = """
+            <image_file_ocr>
+               $content
+            </image_file_ocr>
+            * The image_file_ocr tag contains a description of an image that the user uploaded to you, not the user's prompt.
+        """.trimIndent()
+        cache.put(part.url, ocrResult)
+        OcrMetadataResult(OcrStatus.SUCCESS, ocrResult)
+    }.getOrElse { error ->
+        Log.w(TAG, "performOcrWithMetadata failed: ${error.message}")
+        OcrMetadataResult(OcrStatus.FAILED, null)
+    }
+
     suspend fun performOcr(part: UIMessagePart.Image): String = runCatching {
         // Check cache first
         cache.get(part.url)?.let { cachedResult ->

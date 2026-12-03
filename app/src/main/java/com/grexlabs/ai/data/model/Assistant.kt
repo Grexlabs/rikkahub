@@ -193,6 +193,9 @@ enum class InjectionPosition {
     @SerialName("top_of_chat")
     TOP_OF_CHAT, // 对话最开头（第一条用户消息之前）
 
+    @SerialName("before_latest")
+    BEFORE_LATEST, // 最新用户消息之前
+
     @SerialName("bottom_of_chat")
     BOTTOM_OF_CHAT, // 最新消息之前（当前用户输入之前）
 

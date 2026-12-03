@@ -10,9 +10,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.grexlabs.ai.ui.core.generated.resources.Res
-import com.grexlabs.ai.ui.core.generated.resources.google_sans_flex
-import org.jetbrains.compose.resources.Font
+import androidx.compose.ui.text.font.Font
+import com.grexlabs.ai.R
 
 /** Shared spacing scale. Prefer these over one-off 4/8/12/16/24 paddings. */
 object AppSpacing {
@@ -131,12 +130,12 @@ fun buildLastChatTypography(fontFamily: FontFamily): Typography = Typography(
 /** Loads the same Google Sans Flex binary that is canonical for the Android UI. */
 @androidx.compose.runtime.Composable
 fun rememberLastChatFontFamily(): FontFamily = FontFamily(
-    Font(Res.font.google_sans_flex, weight = FontWeight.Light),
-    Font(Res.font.google_sans_flex, weight = FontWeight.Normal),
-    Font(Res.font.google_sans_flex, weight = FontWeight.Medium),
-    Font(Res.font.google_sans_flex, weight = FontWeight.SemiBold),
-    Font(Res.font.google_sans_flex, weight = FontWeight.Bold),
-    Font(Res.font.google_sans_flex, weight = FontWeight.ExtraBold),
+    Font(R.font.google_sans_flex, weight = FontWeight.Light),
+    Font(R.font.google_sans_flex, weight = FontWeight.Normal),
+    Font(R.font.google_sans_flex, weight = FontWeight.Medium),
+    Font(R.font.google_sans_flex, weight = FontWeight.SemiBold),
+    Font(R.font.google_sans_flex, weight = FontWeight.Bold),
+    Font(R.font.google_sans_flex, weight = FontWeight.ExtraBold),
 )
 
 private fun style(

@@ -308,9 +308,9 @@ private fun SearchServiceDescription(service: SearchServiceOptions) {
         is SearchServiceOptions.PerplexityOptions -> apiKeyButton("https://www.perplexity.ai/settings/api")
         is SearchServiceOptions.TavilyOptions -> apiKeyButton("https://app.tavily.com/home")
         is SearchServiceOptions.ZhipuOptions -> apiKeyButton("https://bigmodel.cn/usercenter/proj-mgmt/apikeys")
+        else -> {}
     }
 }
-
 
 @Composable
 fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
@@ -728,6 +728,7 @@ containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceCon
                                     currentService = it
                                 }
                             }
+                            else -> {}
                         }
                         
                         if (currentService !is SearchServiceOptions.KeylessOptions) {
@@ -1064,6 +1065,7 @@ private fun SearchServiceEditorSheet(
                         is SearchServiceOptions.JinaOptions -> JinaOptions(currentService as SearchServiceOptions.JinaOptions) { currentService = it }
                         is SearchServiceOptions.BochaOptions -> BochaOptions(currentService as SearchServiceOptions.BochaOptions) { currentService = it }
                         is SearchServiceOptions.NanoGPTOptions -> NanoGPTOptions(currentService as SearchServiceOptions.NanoGPTOptions) { currentService = it }
+                        else -> {}
                     }
 
                     if (currentService !is SearchServiceOptions.KeylessOptions) {
@@ -1305,7 +1307,6 @@ containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceCon
     }
 }
 
-
 @Composable
 private fun SearchServiceEditHeader(
     service: SearchServiceOptions,
@@ -1345,7 +1346,7 @@ private fun SearchServiceItemContent(
     dragHandle: @Composable () -> Unit
 ) {
     val serviceName = SearchServiceOptions.TYPES[service::class] ?: stringResource(R.string.setting_search_unknown_provider)
-    val hasScraping = SearchService.getService(service).scrapingParameters != null
+    val hasScraping = SearchService.getService(service).scrapingParameters(service) != null
     
     Row(
         modifier = Modifier
@@ -1435,116 +1436,13 @@ fun SearchAbilityTagLine(
         ) {
             Text(stringResource(R.string.search_ability_search))
         }
-        if (SearchService.getService(options).scrapingParameters != null) {
+        if (SearchService.getService(options).scrapingParameters(options) != null) {
             Tag(
                 type = TagType.DEFAULT,
             ) {
                 Text(stringResource(R.string.search_ability_scrape))
             }
         }
-    }
-}
-
-@Composable
-private fun TavilyOptions(
-    options: SearchServiceOptions.TavilyOptions,
-    onUpdateOptions: (SearchServiceOptions.TavilyOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_depth))
-        }
-    ) {
-        val depthOptions = listOf("basic", "advanced")
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            depthOptions.forEachIndexed { index, depth ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = depthOptions.size),
-                    onClick = {
-                        onUpdateOptions(
-                            options.copy(
-                                depth = depth
-                            )
-                        )
-                    },
-                    selected = options.depth == depth
-                ) {
-                    Text(depth.replaceFirstChar { it.uppercase() })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExaOptions(
-    options: SearchServiceOptions.ExaOptions,
-    onUpdateOptions: (SearchServiceOptions.ExaOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-
-@Composable
-fun ZhipuOptions(
-    options: SearchServiceOptions.ZhipuOptions,
-    onUpdateOptions: (SearchServiceOptions.ZhipuOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
     }
 }
 
@@ -1591,423 +1489,6 @@ internal fun CommonOptionsDialog(
             ) {
                 Text(stringResource(android.R.string.ok))
             }
-        }
-    )
-}
-
-@Composable
-private fun SearXNGOptions(
-    options: SearchServiceOptions.SearXNGOptions,
-    onUpdateOptions: (SearchServiceOptions.SearXNGOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_url))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.url,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        url = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_engines))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.engines,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        engines = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_language))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.language,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        language = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_username))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.username,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        username = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_password))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.password,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        password = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-@Composable
-private fun SearchLinkUpOptions(
-    options: SearchServiceOptions.LinkUpOptions,
-    onUpdateOptions: (SearchServiceOptions.LinkUpOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_depth))
-        }
-    ) {
-        val depthOptions = listOf("standard", "deep")
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            depthOptions.forEachIndexed { index, depth ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = depthOptions.size),
-                    onClick = {
-                        onUpdateOptions(
-                            options.copy(
-                                depth = depth
-                            )
-                        )
-                    },
-                    selected = options.depth == depth
-                ) {
-                    Text(depth.replaceFirstChar { it.uppercase() })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BraveOptions(
-    options: SearchServiceOptions.BraveOptions,
-    onUpdateOptions: (SearchServiceOptions.BraveOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-
-@Composable
-private fun MetasoOptions(
-    options: SearchServiceOptions.MetasoOptions,
-    onUpdateOptions: (SearchServiceOptions.MetasoOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-@Composable
-private fun OllamaOptions(
-    options: SearchServiceOptions.OllamaOptions,
-    onUpdateOptions: (SearchServiceOptions.OllamaOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-@Composable
-private fun PerplexityOptions(
-    options: SearchServiceOptions.PerplexityOptions,
-    onUpdateOptions: (SearchServiceOptions.PerplexityOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_max_tokens_per_page))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.maxTokensPerPage?.takeIf { it > 0 }?.toString() ?: "",
-            onValueChange = { value ->
-                onUpdateOptions(
-                    options.copy(
-                        maxTokensPerPage = value.toIntOrNull()
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-@Composable
-private fun GrokOptions(
-    options: SearchServiceOptions.GrokOptions,
-    onUpdateOptions: (SearchServiceOptions.GrokOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_model))
-        },
-        description = {
-            Text(stringResource(R.string.search_grok_model_desc))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.model,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        model = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-@Composable
-private fun FirecrawlOptions(
-    options: SearchServiceOptions.FirecrawlOptions,
-    onUpdateOptions: (SearchServiceOptions.FirecrawlOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-@Composable
-private fun JinaOptions(
-    options: SearchServiceOptions.JinaOptions,
-    onUpdateOptions: (SearchServiceOptions.JinaOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-}
-
-@Composable
-private fun BochaOptions(
-    options: SearchServiceOptions.BochaOptions,
-    onUpdateOptions: (SearchServiceOptions.BochaOptions) -> Unit
-) {
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_api_key))
-        }
-    ) {
-        OutlinedTextField(
-            value = options.apiKey,
-            onValueChange = {
-                onUpdateOptions(
-                    options.copy(
-                        apiKey = it
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = com.grexlabs.ai.ui.theme.AppShapes.InputField,
-        )
-    }
-
-    FormItem(
-        label = {
-            Text(stringResource(R.string.search_field_summary))
-        },
-        description = {
-            Text(stringResource(R.string.search_field_summary_desc))
-        },
-        tail = {
-            HapticSwitch(
-                checked = options.summary,
-                onCheckedChange = { checked ->
-                    onUpdateOptions(
-                        options.copy(
-                            summary = checked
-                        )
-                    )
-                }
-            )
         }
     )
 }

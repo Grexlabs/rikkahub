@@ -22,6 +22,8 @@ import com.grexlabs.ai.data.sync.webdav.WebDavBackupItem
 import com.grexlabs.ai.data.sync.importer.ChatboxImporter
 import com.grexlabs.ai.data.sync.importer.CherryStudioProviderImporter
 import com.grexlabs.ai.data.sync.WebdavSync
+import com.grexlabs.ai.data.sync.S3Sync
+import com.grexlabs.ai.data.sync.S3BackupItem
 import com.grexlabs.ai.utils.UiState
 import java.io.File
 
@@ -30,6 +32,7 @@ private const val TAG = "BackupVM"
 class BackupVM(
     private val settingsStore: SettingsStore,
     private val webdavSync: WebdavSync,
+    private val s3Sync: S3Sync,
     private val modelMetadataResolver: ModelMetadataResolver,
     private val conversationRepository: com.grexlabs.ai.data.repository.ConversationRepository,
     private val environmentManager: WorkspaceEnvironmentManager,
@@ -46,10 +49,49 @@ class BackupVM(
         loadBackupFileItems()
     }
 
+    fun updateSettings(fn: (Settings) -> Settings) {
+        viewModelScope.launch {
+            settingsStore.update(fn)
+        }
+    }
+
     fun updateSettings(settings: Settings) {
         viewModelScope.launch {
             settingsStore.update { settings }
         }
+    }
+
+    val s3BackupItems = MutableStateFlow<UiState<List<S3BackupItem>>>(UiState.Idle)
+
+    fun loadS3BackupFileItems() {
+        viewModelScope.launch {
+            runCatching {
+                s3BackupItems.emit(UiState.Loading)
+                s3BackupItems.emit(
+                    value = UiState.Success(
+                        data = s3Sync.listBackupFiles(config = settings.value.s3Config)
+                    )
+                )
+            }.onFailure {
+                s3BackupItems.emit(UiState.Error(it))
+            }
+        }
+    }
+
+    suspend fun testS3() {
+        s3Sync.testS3(settings.value.s3Config)
+    }
+
+    suspend fun backupToS3() {
+        s3Sync.backupToS3(settings.value.s3Config)
+    }
+
+    suspend fun restoreFromS3(item: S3BackupItem) {
+        s3Sync.restoreFromS3(settings.value.s3Config, item)
+    }
+
+    suspend fun deleteS3BackupFile(item: S3BackupItem) {
+        s3Sync.deleteS3BackupFile(settings.value.s3Config, item)
     }
 
     fun loadBackupFileItems() {

@@ -63,7 +63,7 @@ import com.grexlabs.ai.ui.motion.ExpandableContent
 import com.grexlabs.ai.data.datastore.FontConfig
 import com.grexlabs.ai.data.datastore.FontSettings
 import com.grexlabs.ai.data.datastore.FontSource
-import com.grexlabs.ai.data.sync.DatabaseBackup.normalize
+import com.grexlabs.ai.data.datastore.normalize
 import com.grexlabs.ai.ui.components.nav.BackButton
 import com.grexlabs.ai.ui.components.nav.OneUITopAppBar
 import com.grexlabs.ai.ui.components.ui.HapticSwitch

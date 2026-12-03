@@ -396,6 +396,7 @@ data class ChatStorageSettings(
     val saveMediaToDownloads: Boolean = true,
     val keepExternalCopies: Boolean = true,
     val imageMaxLongEdgePx: Int = 2048,
+    val autoDeleteChatImagesAfterDays: Int? = null,
 )
 
 @kotlinx.serialization.Serializable

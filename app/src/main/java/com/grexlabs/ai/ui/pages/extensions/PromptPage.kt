@@ -91,6 +91,7 @@ import com.grexlabs.ai.ui.hooks.rememberExporter
 import com.grexlabs.ai.ui.hooks.rememberImporter
 import com.grexlabs.ai.data.model.InjectionPosition
 import com.grexlabs.ai.data.model.Lorebook
+import com.grexlabs.ai.data.model.LorebookEntry
 import com.grexlabs.ai.data.model.PromptInjection
 import com.grexlabs.ai.ui.components.ai.ExtensionEmptyState
 import com.grexlabs.ai.ui.components.nav.BackButton
@@ -823,7 +824,7 @@ private fun LorebookEditSheet(
 ) {
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
-    val entryEditState = useEditState<PromptInjection.RegexInjection> { edited ->
+    val entryEditState = useEditState<LorebookEntry> { edited ->
         val index = book.entries.indexOfFirst { it.id == edited.id }
         if (index >= 0) {
             onEdit(book.copy(entries = book.entries.toMutableList().apply { set(index, edited) }))
@@ -964,7 +965,7 @@ private fun LorebookEditSheet(
 
 @Composable
 private fun RegexInjectionEntryCard(
-    entry: PromptInjection.RegexInjection,
+    entry: LorebookEntry,
     shape: Shape,
     modifier: Modifier = Modifier,
     onEdit: () -> Unit,
@@ -1025,10 +1026,10 @@ private fun RegexInjectionEntryCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RegexInjectionEditDialog(
-    entry: PromptInjection.RegexInjection,
+    entry: LorebookEntry,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
-    onEdit: (PromptInjection.RegexInjection) -> Unit
+    onEdit: (LorebookEntry) -> Unit
 ) {
     var newKeyword by remember { mutableStateOf("") }
 

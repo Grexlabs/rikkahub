@@ -3,6 +3,9 @@ package com.grexlabs.ai.di
 import android.content.Context
 import com.grexlabs.ai.data.files.FileFolders
 import com.grexlabs.ai.data.files.FilesManager
+import com.grexlabs.ai.data.ai.rag.EmbeddingService
+import com.grexlabs.ai.data.repository.AppStorageRepository
+import com.grexlabs.ai.data.repository.ChatAttachmentRepository
 import com.grexlabs.ai.data.repository.ConversationRepository
 import com.grexlabs.ai.data.repository.FavoriteRepository
 import com.grexlabs.ai.data.repository.FilesRepository
@@ -25,7 +28,31 @@ import java.io.File
 
 val repositoryModule = module {
     single {
-        ConversationRepository(get(), get(), get(), get(), get(), get())
+        ChatAttachmentRepository(
+            context = get(),
+            chatAttachmentDao = get(),
+            conversationAttachmentRefDao = get(),
+            conversationDao = get(),
+            settingsStore = get(),
+            appScope = get(),
+        )
+    }
+
+    single {
+        AppStorageRepository(
+            context = get(),
+            settingsStore = get(),
+            chatAttachmentRepository = get(),
+            appScope = get(),
+        )
+    }
+
+    single {
+        ConversationRepository(get(), get(), get(), get(), get(), get(), get())
+    }
+
+    single {
+        EmbeddingService(get(), get())
     }
 
     single {

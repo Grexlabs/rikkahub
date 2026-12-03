@@ -1736,19 +1736,6 @@ private fun String?.catalogIconDefault(catalogIcon: String?): String? {
     }
 }
 
-private fun String.isCatalogManagedIconUri(): Boolean {
-    val lower = lowercase()
-    return lower.contains("/catalog/icons/") ||
-        lower.contains("/catalog/refs/heads/") ||
-        lower.contains("raw.githubusercontent.com/cocolalilal/lastchat") ||
-        lower.contains("jsdelivr.net/gh/cocolalilal/lastchat") ||
-        (lower.contains("catalog") && lower.contains("icons")) ||
-        lower.startsWith("icons/") ||
-        lower.startsWith("/icons/") ||
-        lower.contains("file:///android_asset/icons/") ||
-        lower.contains("file:///android_asset/catalog/icons/")
-}
-
 private fun CatalogProvider.uuidOrNull(): Uuid? {
     return runCatching { Uuid.parse(id) }.getOrNull()
 }

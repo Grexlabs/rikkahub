@@ -48,4 +48,24 @@ sealed class LocalToolOption {
     @Serializable
     @SerialName("image_generation")
     data object ImageGeneration : LocalToolOption()
+
+    @Serializable
+    @SerialName("text_to_image")
+    data object TextToImage : LocalToolOption()
+
+    @Serializable
+    @SerialName("image_to_image")
+    data object ImageToImage : LocalToolOption()
+
+    @Serializable
+    @SerialName("skill_maker")
+    data object SkillMaker : LocalToolOption()
+
+    @Serializable
+    @SerialName("chat_files")
+    data object ChatFiles : LocalToolOption()
+
+    @Serializable
+    @SerialName("python_engine")
+    data object PythonEngine : LocalToolOption()
 }

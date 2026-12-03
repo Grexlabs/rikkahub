@@ -68,6 +68,7 @@ interface SearchService<T : SearchServiceOptions> {
                 is SearchServiceOptions.FirecrawlOptions -> FirecrawlSearchService
                 is SearchServiceOptions.JinaOptions -> JinaSearchService
                 is SearchServiceOptions.BochaOptions -> BochaSearchService
+                is SearchServiceOptions.NanoGPTOptions -> NanoGPTSearchService
                 is SearchServiceOptions.GrexlabsOptions -> GrexlabsSearchService
                 is SearchServiceOptions.GrokOptions -> GrokSearchService
                 is SearchServiceOptions.TinyfishOptions -> TinyfishSearchService
@@ -219,6 +220,7 @@ sealed class SearchServiceOptions {
             FirecrawlOptions::class to "Firecrawl",
             JinaOptions::class to "Jina",
             BochaOptions::class to "博查",
+            NanoGPTOptions::class to "NanoGPT",
             GrokOptions::class to "Grok",
             TinyfishOptions::class to "Tinyfish",
             SerperOptions::class to "Serper",
@@ -244,6 +246,7 @@ sealed class SearchServiceOptions {
             FirecrawlOptions::class to { FirecrawlOptions() },
             JinaOptions::class to { JinaOptions() },
             BochaOptions::class to { BochaOptions() },
+            NanoGPTOptions::class to { NanoGPTOptions() },
             GrokOptions::class to { GrokOptions() },
             TinyfishOptions::class to { TinyfishOptions() },
             SerperOptions::class to { SerperOptions() },
@@ -374,6 +377,17 @@ sealed class SearchServiceOptions {
         override val id: Uuid = Uuid.random(),
         val apiKey: String = "",
         val depth: String = "standard",
+    ) : SearchServiceOptions()
+
+    @Serializable
+    @SerialName("nanogpt")
+    data class NanoGPTOptions(
+        override val id: Uuid = Uuid.random(),
+        val apiKey: String = "",
+        val depth: String = "standard",
+        val outputType: String = "searchResults",
+        val includeImages: Boolean = false,
+        val stealthMode: Boolean = false,
     ) : SearchServiceOptions()
 
     @Serializable

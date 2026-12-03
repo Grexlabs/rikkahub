@@ -306,16 +306,14 @@ class ImgGenVM(
 
         // Extract images from the response
         val images = mutableListOf<me.rerere.ai.ui.ImageGenerationItem>()
-        result.choices.forEach { choice ->
-            choice.message?.parts?.forEach { part ->
-                if (part is me.rerere.ai.ui.UIMessagePart.Image) {
-                    images.add(
-                        me.rerere.ai.ui.ImageGenerationItem(
-                            data = part.url, // Base64 encoded image data
-                            mimeType = "image/png"
-                        )
+        result.message.parts.forEach { part ->
+            if (part is me.rerere.ai.ui.UIMessagePart.Image) {
+                images.add(
+                    me.rerere.ai.ui.ImageGenerationItem(
+                        data = part.url, // Base64 encoded image data
+                        mimeType = "image/png"
                     )
-                }
+                )
             }
         }
 
