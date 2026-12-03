@@ -12,7 +12,7 @@ import com.grexlabs.ai.data.datastore.SettingsStore
 import com.grexlabs.ai.data.datastore.getSelectedTTSProvider
 import com.grexlabs.ai.data.event.AppEvent
 import com.grexlabs.ai.data.event.AppEventBus
-import me.rerere.tts.provider.TTSManager
+import me.rerere.tts.provider.android.TTSManager
 
 internal fun buildTextToSpeechTool(
     eventBus: AppEventBus,

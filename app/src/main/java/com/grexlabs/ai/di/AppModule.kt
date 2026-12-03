@@ -23,7 +23,7 @@ import com.grexlabs.ai.utils.JsonInstant
 import com.grexlabs.ai.utils.SoundEffectPlayer
 import com.grexlabs.ai.utils.UpdateChecker
 import com.grexlabs.ai.web.WebServerManager
-import me.rerere.tts.provider.TTSManager
+import me.rerere.tts.provider.android.TTSManager
 import org.koin.dsl.module
 
 val appModule = module {

@@ -146,7 +146,6 @@ class MiMoTTSProvider : TTSProvider<TTSProviderSetting.MiMo> {
     """.trimIndent()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.MiMo,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

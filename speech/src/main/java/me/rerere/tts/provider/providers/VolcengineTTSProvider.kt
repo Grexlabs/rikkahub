@@ -102,7 +102,6 @@ class VolcengineTTSProvider : TTSProvider<TTSProviderSetting.Volcengine> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.Volcengine,
         request: TTSRequest,
     ): Flow<AudioChunk> = flow {

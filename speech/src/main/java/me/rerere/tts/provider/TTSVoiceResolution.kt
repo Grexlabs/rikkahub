@@ -99,6 +99,46 @@ fun TTSProviderSetting.legacyDefaultVoice(defaultVoiceId: Uuid? = null): TTSVoic
             model = voiceEngine,
             speed = speed,
         )
+
+        is TTSProviderSetting.Groq -> TTSVoice(
+            id = id(),
+            name = voice.ifBlank { "Groq Voice" },
+            providerVoiceId = voice,
+            model = model,
+        )
+
+        is TTSProviderSetting.XAI -> TTSVoice(
+            id = id(),
+            name = voiceId.ifBlank { "xAI Voice" },
+            providerVoiceId = voiceId,
+        )
+
+        is TTSProviderSetting.MiMo -> TTSVoice(
+            id = id(),
+            name = voice.ifBlank { "MiMo Voice" },
+            providerVoiceId = voice,
+            model = model,
+        )
+
+        is TTSProviderSetting.Step -> TTSVoice(
+            id = id(),
+            name = voice.ifBlank { "Step Voice" },
+            providerVoiceId = voice,
+            model = model,
+        )
+
+        is TTSProviderSetting.Volcengine -> TTSVoice(
+            id = id(),
+            name = speaker.ifBlank { "Volcengine Voice" },
+            providerVoiceId = speaker,
+            model = resourceId,
+        )
+
+        is TTSProviderSetting.DeepSeek -> TTSVoice(
+            id = id(),
+            name = voiceId.ifBlank { "DeepSeek Voice" },
+            providerVoiceId = voiceId,
+        )
     }
 }
 
@@ -159,5 +199,34 @@ fun TTSProviderSetting.withVoiceApplied(voice: TTSVoice): TTSProviderSetting {
             voiceEngine = voice.model ?: voiceEngine,
             speed = voice.speed,
         )
+
+        is TTSProviderSetting.Groq -> copy(
+            voice = providerVoiceId ?: this.voice,
+            model = voice.model ?: model,
+        )
+
+        is TTSProviderSetting.XAI -> copy(
+            voiceId = providerVoiceId ?: voiceId,
+        )
+
+        is TTSProviderSetting.MiMo -> copy(
+            voice = providerVoiceId ?: this.voice,
+            model = voice.model ?: model,
+        )
+
+        is TTSProviderSetting.Step -> copy(
+            voice = providerVoiceId ?: this.voice,
+            model = voice.model ?: model,
+        )
+
+        is TTSProviderSetting.Volcengine -> copy(
+            speaker = providerVoiceId ?: speaker,
+            resourceId = voice.model ?: resourceId,
+        )
+
+        is TTSProviderSetting.DeepSeek -> copy(
+            voiceId = providerVoiceId ?: voiceId,
+        )
     }
 }
+

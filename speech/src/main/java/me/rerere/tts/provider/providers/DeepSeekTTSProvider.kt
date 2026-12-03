@@ -39,7 +39,6 @@ class DeepSeekTTSProvider : TTSProvider<TTSProviderSetting.DeepSeek> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.DeepSeek,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

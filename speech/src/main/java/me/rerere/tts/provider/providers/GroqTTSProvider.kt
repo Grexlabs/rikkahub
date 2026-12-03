@@ -25,7 +25,6 @@ class GroqTTSProvider : TTSProvider<TTSProviderSetting.Groq> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.Groq,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

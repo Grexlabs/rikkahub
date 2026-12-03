@@ -25,7 +25,6 @@ class XAITTSProvider : TTSProvider<TTSProviderSetting.XAI> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.XAI,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

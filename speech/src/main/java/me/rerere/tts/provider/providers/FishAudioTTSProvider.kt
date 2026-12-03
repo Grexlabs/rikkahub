@@ -25,7 +25,6 @@ class FishAudioTTSProvider : TTSProvider<TTSProviderSetting.FishAudio> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.FishAudio,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

@@ -47,6 +47,7 @@ data class ReasoningRequestBehavior(
             ReasoningLevel.LOW -> low
             ReasoningLevel.MEDIUM -> medium
             ReasoningLevel.HIGH -> high
+            ReasoningLevel.XHIGH -> max.ifEmpty { high }
             ReasoningLevel.MAX -> max.ifEmpty { high }
         }
     }

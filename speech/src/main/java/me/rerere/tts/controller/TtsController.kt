@@ -1,9 +1,8 @@
 package me.rerere.tts.controller
 
-import android.content.Context
-import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -17,35 +16,31 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.rerere.common.platform.PlatformLog
 import me.rerere.tts.model.PlaybackState
 import me.rerere.tts.model.PlaybackStatus
 import me.rerere.tts.model.TTSResponse
-import me.rerere.tts.provider.TTSManager
-import me.rerere.tts.provider.TTSProviderException
 import me.rerere.tts.provider.TTSProviderSetting
-import java.io.IOException
-import java.util.UUID
+import me.rerere.tts.provider.TtsSpeechGenerator
+import me.rerere.tts.provider.ttsIoDispatcher
 
 private const val TAG = "TtsController"
-private const val MAX_SYNTHESIS_ATTEMPTS = 3
-private const val SYNTHESIS_RETRY_BASE_DELAY_MS = 500L
 
 /**
- * TTS 控制器（重构版）
- * - 负责文本分片、预取合成、排队播放与状态上报
- * - 对外 API 与原版兼容
+ * TTS 控制器
+ * - 负责文本分片、预取合成、无缝排队播放与状态上报
+ * - 对外 API 保持完全兼容
  */
 class TtsController(
-    context: Context,
-    private val ttsManager: TTSManager
+    private val ttsManager: TtsSpeechGenerator,
+    private val audio: TtsAudioPlayer,
 ) {
     // 协程作用域
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // 组件
-    private val chunker = TextChunker(maxChunkLength = 160)
+    private val chunker = TextChunker(maxChunkLength = 360)
     private val synthesizer = TtsSynthesizer(ttsManager)
-    private val audio = AudioPlayer(context)
 
     // Provider & 作业
     private var currentProvider: TTSProviderSetting? = null
@@ -53,13 +48,13 @@ class TtsController(
     private var isPaused = false
 
     // 队列与缓存（基于稳定 ID）
-    private val queue: java.util.concurrent.ConcurrentLinkedQueue<TtsChunk> = java.util.concurrent.ConcurrentLinkedQueue()
+    private val queue = ArrayDeque<TtsChunk>()
     private val allChunks: MutableList<TtsChunk> = mutableListOf()
-    private val cache = java.util.concurrent.ConcurrentHashMap<UUID, kotlinx.coroutines.Deferred<TTSResponse>>()
+    private val cache = mutableMapOf<TtsCacheKey, Deferred<TTSResponse>>()
+    private var lastPrefetchedIndex: Int = -1
 
     // 行为参数
-    private val chunkDelayMs = 120L
-    private val prefetchCount = 2
+    private val prefetchCount = 4
 
     // 状态流（保留与旧版兼容的 StateFlow）
     private val _isAvailable = MutableStateFlow(false)
@@ -87,10 +82,15 @@ class TtsController(
             audio.playbackState.collectLatest { audioState ->
                 _playbackState.update {
                     audioState.copy(
-                        currentChunkIndex = _currentChunk.value,
-                        totalChunks = _totalChunks.value,
                         status = if (!_isAvailable.value) PlaybackStatus.Idle else audioState.status
                     )
+                }
+                _currentChunk.update { audioState.currentChunkIndex }
+                _totalChunks.update { audioState.totalChunks }
+                _isSpeaking.update {
+                    audioState.status == PlaybackStatus.Playing ||
+                            audioState.status == PlaybackStatus.Buffering ||
+                            (workerJob?.isActive == true && queue.isNotEmpty())
                 }
             }
         }
@@ -98,9 +98,11 @@ class TtsController(
 
     /** 选择/取消选择 Provider */
     fun setProvider(provider: TTSProviderSetting?) {
+        if (currentProvider != provider) {
+            stop()
+        }
         currentProvider = provider
         _isAvailable.update { provider != null }
-        if (provider == null) stop()
     }
 
     /**
@@ -125,13 +127,13 @@ class TtsController(
             queue.addAll(newChunks)
             _currentChunk.update { 0 }
         } else {
-            // 追加时，重映射 index 以保持全局顺序
             val startIndex = (allChunks.lastOrNull()?.index ?: -1) + 1
             val remapped = newChunks.mapIndexed { i, c -> c.copy(index = startIndex + i) }
             allChunks.addAll(remapped)
             queue.addAll(remapped)
         }
-        _totalChunks.update { queue.size }
+        _totalChunks.update { allChunks.size }
+        audio.setTotalChunks(allChunks.size)
         _error.update { null }
 
         _playbackState.update {
@@ -143,10 +145,47 @@ class TtsController(
         }
 
         if (workerJob?.isActive != true) startWorker()
+        prefetchFrom((_currentChunk.value).coerceAtLeast(0))
+    }
+
+    /**
+     * Speak text with a specific provider (temporary override)
+     * Used for testing TTS settings before saving
+     */
+    fun speakWithProvider(text: String, provider: TTSProviderSetting, flush: Boolean = true) {
+        if (text.isBlank()) return
+
+        val newChunks = chunker.split(text)
+        if (newChunks.isEmpty()) return
+
+        if (flush) {
+            internalReset()
+            allChunks.addAll(newChunks)
+            queue.addAll(newChunks)
+            _currentChunk.update { 0 }
+        } else {
+            val startIndex = (allChunks.lastOrNull()?.index ?: -1) + 1
+            val remapped = newChunks.mapIndexed { i, c -> c.copy(index = startIndex + i) }
+            allChunks.addAll(remapped)
+            queue.addAll(remapped)
+        }
+        _totalChunks.update { allChunks.size }
+        audio.setTotalChunks(allChunks.size)
+        _error.update { null }
+
+        _playbackState.update {
+            it.copy(
+                currentChunkIndex = _currentChunk.value,
+                totalChunks = _totalChunks.value,
+                status = PlaybackStatus.Buffering
+            )
+        }
+
+        if (workerJob?.isActive != true) startWorkerWithProvider(provider)
+        prefetchFromWithProvider((_currentChunk.value).coerceAtLeast(0), provider)
     }
 
     private fun internalReset() {
-        // Reset current session while keeping provider availability
         workerJob?.cancel()
         audio.stop()
         audio.clear()
@@ -155,6 +194,7 @@ class TtsController(
         allChunks.clear()
         cache.values.forEach { it.cancel(CancellationException("Reset")) }
         cache.clear()
+        lastPrefetchedIndex = -1
         _isSpeaking.update { false }
         _currentChunk.update { 0 }
         _totalChunks.update { 0 }
@@ -189,9 +229,11 @@ class TtsController(
     /** 跳过下一段（不打断当前正在播放） */
     fun skipNext() {
         if (queue.isNotEmpty()) {
-            queue.poll()
-            _totalChunks.update { queue.size }
+            queue.removeFirstOrNull()
+            _totalChunks.update { allChunks.size }
+            audio.setTotalChunks(allChunks.size)
         }
+        audio.skipNext()
     }
 
     /** 停止并清空状态 */
@@ -204,6 +246,7 @@ class TtsController(
         allChunks.clear()
         cache.values.forEach { it.cancel(CancellationException("Stopped")) }
         cache.clear()
+        lastPrefetchedIndex = -1
         _isSpeaking.update { false }
         _currentChunk.update { 0 }
         _totalChunks.update { 0 }
@@ -224,10 +267,12 @@ class TtsController(
             _error.update { "No TTS provider selected" }
             return
         }
+        startWorkerWithProvider(provider)
+    }
 
+    private fun startWorkerWithProvider(provider: TTSProviderSetting) {
         workerJob = scope.launch {
             _isSpeaking.update { true }
-            var processedCount = _currentChunk.value
             try {
                 while (isActive) {
                     if (isPaused) {
@@ -235,115 +280,105 @@ class TtsController(
                         continue
                     }
 
-                    val chunk = queue.poll() ?: break
+                    val chunk = queue.removeFirstOrNull() ?: break
 
-                    // 更新状态（1-based）
-                    _currentChunk.update { processedCount + 1 }
-                    _totalChunks.update { queue.size + 1 }
-                    _playbackState.update {
-                        it.copy(
-                            currentChunkIndex = _currentChunk.value,
-                            totalChunks = _totalChunks.value
-                        )
+                    // 预取下一窗口
+                    prefetchFromWithProvider(chunk.index + 1, provider)
+
+                    // Synthesis with retry logic
+                    var response: TTSResponse? = null
+                    var lastError: Exception? = null
+                    val maxRetries = 5
+                    var totalAttempts = 0
+
+                    while (response == null && isActive) {
+                        for (attempt in 1..maxRetries) {
+                            totalAttempts++
+                            try {
+                                response = awaitOrCreate(chunk, provider)
+                                break
+                            } catch (e: Exception) {
+                                if (e is CancellationException) throw e
+                                lastError = e
+                                PlatformLog.w(TAG, "Synthesis attempt $attempt/$maxRetries failed for chunk ${chunk.index}: ${e.logSummary()}")
+
+                                if (attempt < maxRetries) {
+                                    delay((500L * (1 shl (attempt - 1))).coerceAtMost(8000L))
+                                }
+                            }
+                        }
+
+                        if (response == null) {
+                            val errorMsg = lastError?.message ?: "Unknown error"
+                            PlatformLog.w(TAG, "Retrying chunk ${chunk.index} after extended delay (total attempts: $totalAttempts): $errorMsg")
+                            _error.update { "TTS Error: $errorMsg" }
+                            delay(5000L)
+
+                            if (totalAttempts >= 15) {
+                                val finalErrorMsg = lastError?.message ?: "Unknown error"
+                                PlatformLog.e(TAG, "Giving up on chunk ${chunk.index} after $totalAttempts attempts: ${lastError?.logSummary() ?: finalErrorMsg}")
+                                _error.update { "TTS failed after $totalAttempts attempts: $finalErrorMsg" }
+                                break
+                            }
+                        }
                     }
 
-                    // 仅预取当前分片后的固定窗口
-                    prefetchNextChunks(chunk.index)
-
-                    val response = try {
-                        awaitOrCreate(chunk, provider)
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.e(TAG, "Synthesis error", e)
-                        _error.update { e.message ?: "TTS synthesis error" }
-                        processedCount++
+                    if (response == null) {
                         continue
                     }
 
-                    // 播放
-                    try {
-                        audio.play(response)
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.e(TAG, "Playback error", e)
-                        _error.update { e.message ?: "Audio playback error" }
-                    }
-
-                    if (queue.isNotEmpty()) delay(chunkDelayMs)
-
-                    processedCount++
+                    // Enqueue into gapless playlist
+                    audio.enqueue(chunk.index, allChunks.size, response)
                 }
             } finally {
-                _isSpeaking.update { false }
-                if (queue.isEmpty()) {
-                    _playbackState.update { it.copy(status = PlaybackStatus.Ended) }
+                if (queue.isEmpty() && audio.playbackState.value.status == PlaybackStatus.Ended) {
+                    _isSpeaking.update { false }
                 }
             }
         }
     }
 
-    private fun prefetchNextChunks(currentIndex: Int) {
+    private fun prefetchFrom(startIndex: Int) {
         val provider = currentProvider ?: return
-        val begin = currentIndex + 1
+        prefetchFromWithProvider(startIndex, provider)
+    }
+
+    private fun prefetchFromWithProvider(startIndex: Int, provider: TTSProviderSetting) {
+        val begin = startIndex.coerceAtLeast(lastPrefetchedIndex + 1)
         val endExclusive = (begin + prefetchCount).coerceAtMost(allChunks.size)
         if (begin >= endExclusive) return
 
         for (i in begin until endExclusive) {
             val chunk = allChunks.getOrNull(i) ?: continue
-            getOrCreateSynthesis(chunk, provider)
+            getOrCreateCachedSynthesis(chunk, provider)
         }
+        lastPrefetchedIndex = endExclusive - 1
     }
 
     private suspend fun awaitOrCreate(chunk: TtsChunk, provider: TTSProviderSetting): TTSResponse {
-        val deferred = getOrCreateSynthesis(chunk, provider)
-        return try {
-            deferred.await()
-        } catch (e: Exception) {
-            // 避免后续复用已经失败或取消的 Deferred
-            cache.remove(chunk.id, deferred)
-            throw e
-        }
+        val deferred = getOrCreateCachedSynthesis(chunk, provider)
+        return deferred.await()
     }
 
-    private fun getOrCreateSynthesis(
+    private fun getOrCreateCachedSynthesis(
         chunk: TtsChunk,
-        provider: TTSProviderSetting
-    ): kotlinx.coroutines.Deferred<TTSResponse> {
-        return cache.computeIfAbsent(chunk.id) {
-            scope.async(Dispatchers.IO) {
-                synthesizeWithRetry(provider, chunk)
-            }
-        }
-    }
-
-    private suspend fun synthesizeWithRetry(
         provider: TTSProviderSetting,
-        chunk: TtsChunk
-    ): TTSResponse {
-        var attempt = 1
-        while (true) {
-            try {
-                return synthesizer.synthesize(provider, chunk)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!e.isRetryableSynthesisError() || attempt >= MAX_SYNTHESIS_ATTEMPTS) throw e
-
-                val retryDelayMs = SYNTHESIS_RETRY_BASE_DELAY_MS * (1L shl (attempt - 1))
-                Log.w(
-                    TAG,
-                    "Synthesis attempt $attempt/$MAX_SYNTHESIS_ATTEMPTS failed for chunk ${chunk.index}; " +
-                        "retrying in ${retryDelayMs}ms",
-                    e
-                )
-                delay(retryDelayMs)
-                attempt++
-            }
+    ): Deferred<TTSResponse> {
+        return cache.getOrPut(TtsCacheKey(chunk.text, provider)) {
+            scope.async(ttsIoDispatcher) { synthesizer.synthesize(provider, chunk) }
         }
     }
     // endregion
 }
 
-private fun Exception.isRetryableSynthesisError(): Boolean {
-    return this is IOException || this is TTSProviderException && isRetryable
+private data class TtsCacheKey(
+    val text: String,
+    val provider: TTSProviderSetting,
+)
+
+private fun Throwable.logSummary(): String {
+    val type = this::class.simpleName ?: "Throwable"
+    val message = this.message
+    return if (message.isNullOrBlank()) type else "$type: $message"
 }
+

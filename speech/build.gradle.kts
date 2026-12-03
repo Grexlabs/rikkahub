@@ -70,11 +70,15 @@ tasks.named("preBuild").configure { dependsOn(downloadSherpaOnnxAar) }
 
 dependencies {
     implementation(project(":common"))
+    implementation(project(":ai"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.okhttp)
     compileOnly(files(sherpaOnnxAar))
     implementation(libs.commons.compress)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(platform(libs.koin.bom))
+    implementation(libs.koin.android)
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)

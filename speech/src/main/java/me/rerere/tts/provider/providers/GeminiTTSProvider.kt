@@ -56,7 +56,6 @@ class GeminiTTSProvider : TTSProvider<TTSProviderSetting.Gemini> {
     )
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.Gemini,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

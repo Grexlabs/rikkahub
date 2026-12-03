@@ -8,7 +8,7 @@ import com.grexlabs.ai.data.files.FilesManager
 import com.grexlabs.ai.phoneuse.PhoneUseManager
 import com.grexlabs.ai.phoneuse.isFloatingChatWindowOn
 import com.grexlabs.ai.phoneuse.isPhoneUseCheckedInSystem
-import me.rerere.tts.provider.TTSManager
+import me.rerere.tts.provider.android.TTSManager
 
 class LocalTools(
     private val context: Context,

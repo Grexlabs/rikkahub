@@ -44,7 +44,6 @@ class StepTTSProvider : TTSProvider<TTSProviderSetting.Step> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.Step,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

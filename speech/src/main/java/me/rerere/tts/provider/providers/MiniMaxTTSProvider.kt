@@ -47,7 +47,6 @@ class MiniMaxTTSProvider : TTSProvider<TTSProviderSetting.MiniMax> {
     }
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.MiniMax,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

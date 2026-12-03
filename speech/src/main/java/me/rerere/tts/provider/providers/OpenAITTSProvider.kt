@@ -26,7 +26,6 @@ class OpenAITTSProvider : TTSProvider<TTSProviderSetting.OpenAI> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.OpenAI,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

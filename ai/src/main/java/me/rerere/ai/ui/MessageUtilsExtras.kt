@@ -3,6 +3,8 @@ package me.rerere.ai.ui
 import kotlinx.serialization.Serializable
 import me.rerere.ai.core.TokenUsage
 import me.rerere.ai.provider.Model
+import kotlinx.serialization.json.intOrNull
+import me.rerere.ai.core.MessageRole
 import me.rerere.common.http.jsonPrimitiveOrNull
 import kotlin.time.Clock
 

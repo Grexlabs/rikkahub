@@ -26,7 +26,6 @@ class QwenTTSProvider : TTSProvider<TTSProviderSetting.Qwen> {
         .build()
 
     override fun generateSpeech(
-        context: Context,
         providerSetting: TTSProviderSetting.Qwen,
         request: TTSRequest
     ): Flow<AudioChunk> = flow {

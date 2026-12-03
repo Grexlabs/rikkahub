@@ -204,6 +204,9 @@ object ContextTokenEstimator {
         is UIMessagePart.Audio -> 2_000
         is UIMessagePart.Document -> 512
         UIMessagePart.Search -> 8
+        is UIMessagePart.Notice -> 0
+        is UIMessagePart.ServerTool -> 8
+        is UIMessagePart.Tool -> 8
     }
 
     fun messageTokens(message: UIMessage, model: Model? = null): Int = saturatedTokenSum(
