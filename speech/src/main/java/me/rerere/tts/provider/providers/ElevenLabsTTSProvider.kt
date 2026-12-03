@@ -30,17 +30,17 @@ class ElevenLabsTTSProvider : TTSProvider<TTSProviderSetting.ElevenLabs> {
     ): Flow<AudioChunk> = flow {
         val requestBody = JSONObject().apply {
             put("text", request.text)
-            put("model_id", providerSetting.model)
+            put("model_id", providerSetting.modelId)
             put("voice_settings", JSONObject().apply {
                 put("stability", providerSetting.stability.toDouble())
                 put("similarity_boost", providerSetting.similarityBoost.toDouble())
             })
         }
 
-        Log.i(TAG, "generateSpeech: model=${providerSetting.model}, voiceId=${providerSetting.voiceId}")
+        Log.i(TAG, "generateSpeech: model=${providerSetting.modelId}, voiceId=${providerSetting.voiceId}")
 
         val httpRequest = Request.Builder()
-            .url("${providerSetting.baseUrl}/v1/text-to-speech/${providerSetting.voiceId}?output_format=mp3_44100_128")
+            .url("${providerSetting.baseUrl.trimEnd('/')}/v1/text-to-speech/${providerSetting.voiceId}?output_format=mp3_44100_128")
             .addHeader("xi-api-key", providerSetting.apiKey)
             .addHeader("Content-Type", "application/json")
             .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
@@ -67,7 +67,7 @@ class ElevenLabsTTSProvider : TTSProvider<TTSProviderSetting.ElevenLabs> {
                 isLast = true,
                 metadata = mapOf(
                     "provider" to "elevenlabs",
-                    "model" to providerSetting.model,
+                    "model" to providerSetting.modelId,
                     "voiceId" to providerSetting.voiceId
                 )
             )

@@ -284,7 +284,7 @@ object ExaSearchService : SearchService<SearchServiceOptions.ExaOptions> {
                 highlights = it.highlights.orEmpty(),
             )
         },
-        images = data.results.mapNotNull { it.image?.takeIf { url -> url.isNotBlank() } },
+        images = data.results.mapNotNull { it.image?.takeIf { url -> url.isNotBlank() } }.map { searchResultImage(it) },
     )
 
     internal fun mapScrapedResult(data: ExaData): ScrapedResult = ScrapedResult(

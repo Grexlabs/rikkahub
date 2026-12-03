@@ -5,21 +5,6 @@ import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
 
 @Serializable
-data class TTSVoice(
-    val id: Uuid = Uuid.random(),
-    val name: String = "",
-    val providerVoiceId: String = "",
-    val locale: String? = null,
-    val pitch: Float = 1.0f,
-    val speed: Float = 1.0f,
-    val model: String? = null,
-    val emotion: String? = null,
-    val languageType: String? = null,
-    val enginePackageName: String? = null,
-    val requiresNetwork: Boolean = false,
-)
-
-@Serializable
 sealed class TTSProviderSetting {
     abstract val id: Uuid
     abstract val name: String
@@ -171,8 +156,12 @@ sealed class TTSProviderSetting {
         override val voices: List<TTSVoice> = emptyList(),
         override val customIconUri: String? = null,
         val apiKey: String = "",
+        val baseUrl: String = "https://api.elevenlabs.io",
         val voiceId: String = "21m00Tcm4TlvDq8ikWAM", // Default "Rachel" voice
-        val modelId: String = "eleven_multilingual_v2"
+        val modelId: String = "eleven_multilingual_v2",
+        val model: String = "eleven_multilingual_v2",
+        val stability: Float = 0.5f,
+        val similarityBoost: Float = 0.75f,
     ) : TTSProviderSetting() {
         override fun copyProvider(
             id: Uuid,
@@ -200,7 +189,9 @@ sealed class TTSProviderSetting {
         val baseUrl: String = "https://dashscope.aliyuncs.com/api/v1",
         val model: String = "qwen3-tts-flash",
         val voice: String = "Cherry",
-        val languageType: String = "Auto"
+        val languageType: String = "Auto",
+        val format: String = "wav",
+        val sampleRate: Int = 24000,
     ) : TTSProviderSetting() {
         override fun copyProvider(
             id: Uuid,
@@ -232,6 +223,9 @@ sealed class TTSProviderSetting {
         val temperature: Float = 0.7f,
         val topP: Float = 0.7f,
         val speed: Float = 1.0f,
+        val chunkLength: Int = 500,
+        val normalize: Boolean = true,
+        val latency: Int = 0,
     ) : TTSProviderSetting() {
         override fun copyProvider(
             id: Uuid,

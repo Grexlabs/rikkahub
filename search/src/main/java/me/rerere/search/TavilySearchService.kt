@@ -122,7 +122,7 @@ object TavilySearchService : SearchService<SearchServiceOptions.TavilyOptions> {
                                 text = it.content
                             )
                         },
-                        images = response.images,
+                        images = response.images.map { searchResultImage(it) },
                     ))
             } else {
                 error("response failed #${response.code}")

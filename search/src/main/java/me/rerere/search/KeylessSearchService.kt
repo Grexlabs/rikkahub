@@ -36,8 +36,8 @@ object KeylessSearchService : SearchService<SearchServiceOptions.KeylessOptions>
         KeylessBackendInfo("Jina Reader", "Full-page markdown scrape fallback"),
     )
 
-    override val parameters: InputSchema?
-        get() = InputSchema.Obj(
+    override fun parameters(options: SearchServiceOptions.KeylessOptions): InputSchema? =
+        InputSchema.Obj(
             properties = buildJsonObject {
                 put("query", buildJsonObject {
                     put("type", "string")
@@ -54,8 +54,8 @@ object KeylessSearchService : SearchService<SearchServiceOptions.KeylessOptions>
             required = listOf("query")
         )
 
-    override val scrapingParameters: InputSchema?
-        get() = InputSchema.Obj(
+    override fun scrapingParameters(options: SearchServiceOptions.KeylessOptions): InputSchema? =
+        InputSchema.Obj(
             properties = buildJsonObject {
                 put("url", buildJsonObject {
                     put("type", "string")
@@ -64,6 +64,10 @@ object KeylessSearchService : SearchService<SearchServiceOptions.KeylessOptions>
             },
             required = listOf("url")
         )
+
+    @androidx.compose.runtime.Composable
+    override fun Description() {
+    }
 
     override suspend fun search(
         params: JsonObject,

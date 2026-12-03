@@ -118,7 +118,7 @@ object DoubaoSearchService : SearchService<SearchServiceOptions.DoubaoOptions> {
                     },
                     images = result.documents.flatMap { document ->
                         document.snippet.mapNotNull { it.image?.imageUrl }
-                    }.distinct()
+                    }.distinct().map { searchResultImage(it) }
                 )
             }
 

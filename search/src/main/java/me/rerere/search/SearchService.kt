@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.util.KeyRoulette
+import me.rerere.common.platform.PlatformHttpClient
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -52,6 +53,7 @@ interface SearchService<T : SearchServiceOptions> {
         @Suppress("UNCHECKED_CAST")
         fun <T : SearchServiceOptions> getService(options: T): SearchService<T> {
             return when (options) {
+                is SearchServiceOptions.KeylessOptions -> KeylessSearchService
                 is SearchServiceOptions.TavilyOptions -> TavilySearchService
                 is SearchServiceOptions.ExaOptions -> ExaSearchService
                 is SearchServiceOptions.ZhipuOptions -> ZhipuSearchService
@@ -91,6 +93,34 @@ interface SearchService<T : SearchServiceOptions> {
             keyRoulette = if (context != null) KeyRoulette.lru(context) else KeyRoulette.default()
         }
 
+        private var installedPlatformHttpClient: PlatformHttpClient? = null
+        private var installedBingSearchClient: BingSearchClient? = null
+        private var installedAcceptLanguageProvider: (() -> String)? = null
+
+        fun installPlatformHttpClient(client: PlatformHttpClient) {
+            installedPlatformHttpClient = client
+        }
+
+        fun installBingSearchClient(client: BingSearchClient) {
+            installedBingSearchClient = client
+        }
+
+        fun installAcceptLanguageProvider(provider: () -> String) {
+            installedAcceptLanguageProvider = provider
+        }
+
+        internal val platformHttpClient: PlatformHttpClient
+            get() = installedPlatformHttpClient
+                ?: error("SearchService PlatformHttpClient has not been installed")
+
+        internal val bingSearchClient: BingSearchClient
+            get() = installedBingSearchClient
+                ?: error("SearchService BingSearchClient has not been installed")
+
+        internal val acceptLanguage: String
+            get() = installedAcceptLanguageProvider?.invoke() ?: "en-US,en"
+
+
         internal val json by lazy {
             Json {
                 ignoreUnknownKeys = true
@@ -109,9 +139,12 @@ data class SearchCommonOptions(
 data class SearchResult(
     val answer: String? = null,
     val items: List<SearchResultItem>,
-    val images: List<String> = emptyList(),
+    val images: List<SearchResultImage> = emptyList(),
     /** Local time at which this result was retrieved; not a publication date. */
     val retrievedAt: String? = null,
+    val intent: String? = null,
+    val usedBackends: List<String> = emptyList(),
+    val note: String? = null,
 ) {
     @Serializable
     data class SearchResultItem(
@@ -121,6 +154,18 @@ data class SearchResult(
         /** Provider-supplied publication date. Null means that no date was supplied. */
         val publishedDate: String? = null,
         val highlights: List<String> = emptyList(),
+        val source: String? = null,
+        val publishedAt: String? = null,
+    )
+
+    @Serializable
+    data class SearchResultImage(
+        val url: String,
+        val title: String = "",
+        val thumbnailUrl: String? = null,
+        val sourcePageUrl: String? = null,
+        @SerialName("markdown_image")
+        val markdownImage: String = "",
     )
 }
 
@@ -158,6 +203,7 @@ sealed class SearchServiceOptions {
         val DEFAULT = BingLocalOptions()
 
         val TYPES = mapOf(
+            KeylessOptions::class to "Keyless",
             BingLocalOptions::class to "Bing",
             GrexlabsOptions::class to "Grexlabs",
             ZhipuOptions::class to "智谱",
@@ -182,6 +228,7 @@ sealed class SearchServiceOptions {
 
         /** 新建各类型的默认配置，避免依赖 kotlin-reflect 调用构造函数 */
         val FACTORIES: Map<KClass<out SearchServiceOptions>, () -> SearchServiceOptions> = mapOf(
+            KeylessOptions::class to { KeylessOptions() },
             BingLocalOptions::class to { BingLocalOptions() },
             GrexlabsOptions::class to { GrexlabsOptions() },
             ZhipuOptions::class to { ZhipuOptions() },
@@ -204,6 +251,12 @@ sealed class SearchServiceOptions {
             CustomJsOptions::class to { CustomJsOptions() },
         )
     }
+
+    @Serializable
+    @SerialName("keyless")
+    data class KeylessOptions(
+        override val id: Uuid = Uuid.random()
+    ) : SearchServiceOptions()
 
     @Serializable
     @SerialName("bing_local")

@@ -32,7 +32,7 @@ class DoubaoSearchServiceTest {
         assertEquals(1, response.items.size)
         assertEquals("Global result", response.items.single().title)
         assertEquals("First paragraph\nSecond paragraph", response.items.single().text)
-        assertEquals(listOf("https://example.com/image.jpg"), response.images)
+        assertEquals(listOf("https://example.com/image.jpg"), response.images.map { it.url })
     }
 
     @Test

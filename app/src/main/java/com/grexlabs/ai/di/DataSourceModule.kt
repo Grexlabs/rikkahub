@@ -40,6 +40,8 @@ import com.grexlabs.ai.data.sync.BackupManager
 import com.grexlabs.ai.data.sync.S3Sync
 import com.grexlabs.ai.data.sync.webdav.WebDavSync
 import com.grexlabs.ai.service.memoryDreamKeepAlive
+import me.rerere.common.platform.android.OkHttpPlatformHttpClient
+import me.rerere.search.PlatformBingSearchClient
 import me.rerere.search.SearchService
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -244,7 +246,13 @@ val dataSourceModule = module {
                 level = HttpLoggingInterceptor.Level.HEADERS
             })
             .build()
-        client.also { SearchService.init(it, get()) }
+        client.also {
+            SearchService.init(it, get())
+            val platformClient = OkHttpPlatformHttpClient(it)
+            SearchService.installPlatformHttpClient(platformClient)
+            SearchService.installBingSearchClient(PlatformBingSearchClient(platformClient))
+            SearchService.installAcceptLanguageProvider { acceptLang }
+        }
     }
 
     single {
