@@ -50,12 +50,38 @@ val ProviderSetting.supportsBuiltInSearch: Boolean
     }
 
 @Serializable
+sealed class ProviderProxy {
+    @Serializable
+    @SerialName("none")
+    data object None : ProviderProxy()
+
+    @Serializable
+    @SerialName("http")
+    data class Http(
+        val address: String,
+        val port: Int,
+        val username: String? = null,
+        val password: String? = null,
+    ) : ProviderProxy()
+}
+
 sealed class ProviderSetting {
     abstract val id: Uuid
     abstract val enabled: Boolean
     abstract val name: String
     abstract val models: List<Model>
     abstract val customHeaders: List<CustomHeader>
+
+    open var proxy: ProviderProxy = ProviderProxy.None
+    open var balanceOption: BalanceOption = BalanceOption()
+    open var tags: List<Uuid> = emptyList()
+    open var customIconUri: String? = null
+    open var apiKeyPool: List<ApiKeyEntry> = emptyList()
+    open var keyPoolConfig: KeyPoolConfig = KeyPoolConfig()
+    open var thinkingBudget: Int? = null
+
+    @Transient
+    var resolvedApiKeyPool: List<me.rerere.ai.util.PooledKey> = emptyList()
 
     abstract val builtIn: Boolean
     abstract val description:
@@ -72,6 +98,8 @@ sealed class ProviderSetting {
 
     fun delModel(model: Model): ProviderSetting = copyProvider(models = models.filter { it.id != model.id })
 
+    fun moveModel(from: Int, to: Int): ProviderSetting = moveMove(from, to)
+
     fun moveMove(from: Int, to: Int): ProviderSetting =
         copyProvider(models = models.toMutableList().apply { add(to, removeAt(from)) })
 
@@ -84,6 +112,13 @@ sealed class ProviderSetting {
         builtIn: Boolean = this.builtIn,
         description: @Composable (() -> Unit) = this.description,
         shortDescription: @Composable (() -> Unit) = this.shortDescription,
+        proxy: ProviderProxy = this.proxy,
+        balanceOption: BalanceOption = this.balanceOption,
+        tags: List<Uuid> = this.tags,
+        customIconUri: String? = this.customIconUri,
+        apiKeyPool: List<ApiKeyEntry> = this.apiKeyPool,
+        keyPoolConfig: KeyPoolConfig = this.keyPoolConfig,
+        thinkingBudget: Int? = this.thinkingBudget,
     ): ProviderSetting
 
     @Serializable
@@ -104,6 +139,13 @@ sealed class ProviderSetting {
         var useResponseApi: Boolean = false,
         var includeHistoryReasoning: Boolean = true,
         var responsesPath: String = "/responses",
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var customIconUri: String? = null,
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
     ) : ApiKey() {
         override fun withQuotaQuery(query: QuotaQuery): ApiKey = copy(quotaQuery = query)
 
@@ -116,6 +158,13 @@ sealed class ProviderSetting {
             builtIn: Boolean,
             description: @Composable (() -> Unit),
             shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -125,7 +174,14 @@ sealed class ProviderSetting {
                 customHeaders = customHeaders,
                 builtIn = builtIn,
                 description = description,
-                shortDescription = shortDescription
+                shortDescription = shortDescription,
+                proxy = proxy,
+                balanceOption = balanceOption,
+                tags = tags,
+                customIconUri = customIconUri,
+                apiKeyPool = apiKeyPool,
+                keyPoolConfig = keyPoolConfig,
+                thinkingBudget = thinkingBudget
             )
         }
     }
@@ -152,6 +208,13 @@ sealed class ProviderSetting {
         var location: String = "us-central1", // only for vertex AI service account
         var projectId: String = "", // only for vertex AI service account
         var useInteractionsApi: Boolean = false, // vertex AI: service account + global/us/eu location only
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var customIconUri: String? = null,
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
     ) : ApiKey() {
         override fun withQuotaQuery(query: QuotaQuery): ApiKey = copy(quotaQuery = query)
 
@@ -164,6 +227,13 @@ sealed class ProviderSetting {
             builtIn: Boolean,
             description: @Composable (() -> Unit),
             shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -174,6 +244,13 @@ sealed class ProviderSetting {
                 builtIn = builtIn,
                 description = description,
                 shortDescription = shortDescription,
+                proxy = proxy,
+                balanceOption = balanceOption,
+                tags = tags,
+                customIconUri = customIconUri,
+                apiKeyPool = apiKeyPool,
+                keyPoolConfig = keyPoolConfig,
+                thinkingBudget = thinkingBudget,
             )
         }
     }
@@ -194,6 +271,13 @@ sealed class ProviderSetting {
         override var baseUrl: String = "https://api.anthropic.com/v1",
         var promptCaching: Boolean = false,
         var promptCacheTtl: ClaudePromptCacheTtl = ClaudePromptCacheTtl.FIVE_MINUTES,
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var customIconUri: String? = null,
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
     ) : ApiKey() {
         override fun withQuotaQuery(query: QuotaQuery): ApiKey = copy(quotaQuery = query)
 
@@ -206,6 +290,13 @@ sealed class ProviderSetting {
             builtIn: Boolean,
             description: @Composable (() -> Unit),
             shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -216,6 +307,13 @@ sealed class ProviderSetting {
                 builtIn = builtIn,
                 description = description,
                 shortDescription = shortDescription,
+                proxy = proxy,
+                balanceOption = balanceOption,
+                tags = tags,
+                customIconUri = customIconUri,
+                apiKeyPool = apiKeyPool,
+                keyPoolConfig = keyPoolConfig,
+                thinkingBudget = thinkingBudget,
             )
         }
     }
@@ -258,6 +356,13 @@ sealed class ProviderSetting {
         @Transient override val description: @Composable (() -> Unit) = {},
         @Transient override val shortDescription: @Composable (() -> Unit) = {},
         override val credential: OAuthCredential? = null,
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var customIconUri: String? = null,
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
     ) : Account() {
         override fun withCredential(credential: OAuthCredential?): Account = copy(credential = credential)
 
@@ -270,6 +375,13 @@ sealed class ProviderSetting {
             builtIn: Boolean,
             description: @Composable (() -> Unit),
             shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -280,6 +392,13 @@ sealed class ProviderSetting {
                 builtIn = builtIn,
                 description = description,
                 shortDescription = shortDescription,
+                proxy = proxy,
+                balanceOption = balanceOption,
+                tags = tags,
+                customIconUri = customIconUri,
+                apiKeyPool = apiKeyPool,
+                keyPoolConfig = keyPoolConfig,
+                thinkingBudget = thinkingBudget,
             )
         }
     }
@@ -296,6 +415,13 @@ sealed class ProviderSetting {
         @Transient override val description: @Composable (() -> Unit) = {},
         @Transient override val shortDescription: @Composable (() -> Unit) = {},
         override val credential: OAuthCredential? = null,
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var customIconUri: String? = null,
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
     ) : Account() {
         override fun withCredential(credential: OAuthCredential?): Account = copy(credential = credential)
 
@@ -308,6 +434,13 @@ sealed class ProviderSetting {
             builtIn: Boolean,
             description: @Composable (() -> Unit),
             shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
         ): ProviderSetting {
             return this.copy(
                 id = id,
@@ -318,6 +451,13 @@ sealed class ProviderSetting {
                 builtIn = builtIn,
                 description = description,
                 shortDescription = shortDescription,
+                proxy = proxy,
+                balanceOption = balanceOption,
+                tags = tags,
+                customIconUri = customIconUri,
+                apiKeyPool = apiKeyPool,
+                keyPoolConfig = keyPoolConfig,
+                thinkingBudget = thinkingBudget,
             )
         }
     }
@@ -333,7 +473,13 @@ sealed class ProviderSetting {
         @Transient override val builtIn: Boolean = true,
         @Transient override val description: @Composable (() -> Unit) = {},
         @Transient override val shortDescription: @Composable (() -> Unit) = {},
-        var customIconUri: String? = null,
+        override var customIconUri: String? = null,
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
     ) : ProviderSetting() {
         override fun copyProvider(
             id: Uuid,
@@ -344,6 +490,13 @@ sealed class ProviderSetting {
             builtIn: Boolean,
             description: @Composable (() -> Unit),
             shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
         ): ProviderSetting = copy(
             id = id,
             enabled = enabled,
@@ -353,6 +506,132 @@ sealed class ProviderSetting {
             builtIn = builtIn,
             description = description,
             shortDescription = shortDescription,
+            proxy = proxy,
+            balanceOption = balanceOption,
+            tags = tags,
+            customIconUri = customIconUri,
+            apiKeyPool = apiKeyPool,
+            keyPoolConfig = keyPoolConfig,
+            thinkingBudget = thinkingBudget,
+        )
+    }
+
+    @Serializable
+    @SerialName("comfyui")
+    data class ComfyUI(
+        override var id: Uuid = Uuid.random(),
+        override var enabled: Boolean = true,
+        override var name: String = "ComfyUI",
+        override var models: List<Model> = emptyList(),
+        override val customHeaders: List<CustomHeader> = emptyList(),
+        @Transient override val builtIn: Boolean = false,
+        @Transient override val description: @Composable (() -> Unit) = {},
+        @Transient override val shortDescription: @Composable (() -> Unit) = {},
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var customIconUri: String? = null,
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
+        var baseUrl: String = "http://127.0.0.1:8188",
+        var workflowJson: String = "",
+        var promptNodeId: String = "",
+        var promptInputName: String = "text",
+        var modelNodeId: String = "",
+        var modelInputName: String = "ckpt_name",
+    ) : ProviderSetting() {
+        override fun copyProvider(
+            id: Uuid,
+            enabled: Boolean,
+            name: String,
+            models: List<Model>,
+            customHeaders: List<CustomHeader>,
+            builtIn: Boolean,
+            description: @Composable (() -> Unit),
+            shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
+        ): ProviderSetting = copy(
+            id = id,
+            enabled = enabled,
+            name = name,
+            models = models,
+            customHeaders = customHeaders,
+            builtIn = builtIn,
+            description = description,
+            shortDescription = shortDescription,
+            proxy = proxy,
+            balanceOption = balanceOption,
+            tags = tags,
+            customIconUri = customIconUri,
+            apiKeyPool = apiKeyPool,
+            keyPoolConfig = keyPoolConfig,
+            thinkingBudget = thinkingBudget,
+        )
+    }
+
+    @Serializable
+    @SerialName("drawfreeaai")
+    data class DrawFreeAai(
+        override var id: Uuid = Uuid.random(),
+        override var enabled: Boolean = true,
+        override var name: String = "DrawFreeAai",
+        override var models: List<Model> = emptyList(),
+        override val customHeaders: List<CustomHeader> = emptyList(),
+        @Transient override val builtIn: Boolean = false,
+        @Transient override val description: @Composable (() -> Unit) = {},
+        @Transient override val shortDescription: @Composable (() -> Unit) = {},
+        override var proxy: ProviderProxy = ProviderProxy.None,
+        override var balanceOption: BalanceOption = BalanceOption(),
+        override var tags: List<Uuid> = emptyList(),
+        override var customIconUri: String? = null,
+        override var apiKeyPool: List<ApiKeyEntry> = emptyList(),
+        override var keyPoolConfig: KeyPoolConfig = KeyPoolConfig(),
+        override var thinkingBudget: Int? = null,
+        override var apiKey: String = "",
+        override var baseUrl: String = "",
+    ) : ApiKey() {
+        override fun withQuotaQuery(query: QuotaQuery): ApiKey = copy(quotaQuery = query)
+
+        override fun copyProvider(
+            id: Uuid,
+            enabled: Boolean,
+            name: String,
+            models: List<Model>,
+            customHeaders: List<CustomHeader>,
+            builtIn: Boolean,
+            description: @Composable (() -> Unit),
+            shortDescription: @Composable (() -> Unit),
+            proxy: ProviderProxy,
+            balanceOption: BalanceOption,
+            tags: List<Uuid>,
+            customIconUri: String?,
+            apiKeyPool: List<ApiKeyEntry>,
+            keyPoolConfig: KeyPoolConfig,
+            thinkingBudget: Int?,
+        ): ProviderSetting = copy(
+            id = id,
+            enabled = enabled,
+            name = name,
+            models = models,
+            customHeaders = customHeaders,
+            builtIn = builtIn,
+            description = description,
+            shortDescription = shortDescription,
+            proxy = proxy,
+            balanceOption = balanceOption,
+            tags = tags,
+            customIconUri = customIconUri,
+            apiKeyPool = apiKeyPool,
+            keyPoolConfig = keyPoolConfig,
+            thinkingBudget = thinkingBudget,
+            quotaQuery = quotaQuery,
         )
     }
 

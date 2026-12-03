@@ -19,6 +19,9 @@ import com.grexlabs.ai.data.datastore.FontSettings
 import com.grexlabs.ai.data.datastore.FontSource
 import com.grexlabs.ai.data.sync.DatabaseBackup.normalize
 
+/** JetBrains Mono monospace font used by code/JSON/log views. */
+val JetBrainsMono: FontFamily = FontFamily(Font(R.font.jetbrains_mono))
+
 /**
  * Material 3 Expressive Typography using Google Sans Flex variable font.
  * 

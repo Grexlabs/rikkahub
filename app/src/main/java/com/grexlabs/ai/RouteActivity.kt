@@ -1450,7 +1450,11 @@ sealed interface Screen {
     data class AssistantPrompt(val id: String) : Screen
 
     @Serializable
-    data class AssistantMemory(val id: String) : Screen
+    data class AssistantMemory(
+        val id: String,
+        val content: String = "",
+        val type: Int = 0,
+    ) : Screen
 
     /** 记忆库 [memoryId] 里的一个文件，[path] 为 null 时新建 */
     @Serializable

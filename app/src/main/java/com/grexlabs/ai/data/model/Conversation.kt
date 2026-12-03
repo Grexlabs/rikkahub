@@ -37,7 +37,17 @@ data class Conversation(
     // 所属文件夹（助手内分组），null 表示未归入任何文件夹
     val folderId: Uuid? = null,
     @Transient
-    val newConversation: Boolean = false
+    val newConversation: Boolean = false,
+    val truncateIndex: Int = -1,
+    val enabledModeIds: Set<Uuid> = emptySet(),
+    val enabledLorebookIds: Set<Uuid>? = null,
+    val isConsolidated: Boolean = false,
+    val contextSummary: String? = null,
+    val contextSummaryUpToIndex: Int = -1,
+    val lastPruneTime: Long = 0L,
+    val lastPruneMessageCount: Int = 0,
+    val lastRefreshTime: Long = 0L,
+    val isFork: Boolean = false
 ) {
     val files: List<Uri>
         get() = messageNodes

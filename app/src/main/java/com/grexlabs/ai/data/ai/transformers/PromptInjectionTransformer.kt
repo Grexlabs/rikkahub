@@ -1,5 +1,7 @@
 package com.grexlabs.ai.data.ai.transformers
 
+import com.grexlabs.ai.data.model.LorebookActivationType
+
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -89,7 +91,25 @@ internal fun collectInjections(
                     val context = extractContextForMatching(nonSystemMessages, entry.scanDepth)
                     entry.isTriggered(context)
                 }
-                .forEach { injections.add(it) }
+                .forEach { entry ->
+                    injections.add(
+                        PromptInjection.RegexInjection(
+                            id = entry.id,
+                            name = entry.name,
+                            enabled = entry.enabled,
+                            position = entry.injectionPosition,
+                            content = entry.prompt,
+                            injectDepth = entry.depth,
+                            keywords = entry.keywords,
+                            useRegex = entry.useRegex,
+                            caseSensitive = entry.caseSensitive,
+                            scanDepth = entry.scanDepth,
+                            constantActive = entry.activationType == LorebookActivationType.ALWAYS,
+                            activationType = entry.activationType,
+                            attachments = entry.attachments,
+                        )
+                    )
+                }
         }
     }
 

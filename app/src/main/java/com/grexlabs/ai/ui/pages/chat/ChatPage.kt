@@ -3314,6 +3314,7 @@ private fun rememberContextMeterUsage(
             com.grexlabs.ai.data.model.ContextPriority.CHAT_HISTORY -> 0.20
             com.grexlabs.ai.data.model.ContextPriority.BALANCED -> 0.40
             com.grexlabs.ai.data.model.ContextPriority.MEMORIES -> 0.65
+            else -> {}
         },
         observedMemoryTokenTotals = observedMemoryTokenTotals,
         conditionalContextCandidateTokens = conditionalContextCandidateTokens,

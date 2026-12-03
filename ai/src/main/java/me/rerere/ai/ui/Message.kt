@@ -68,6 +68,20 @@ data class UIMessage(
 
     fun getTools() = parts.filterIsInstance<UIMessagePart.Tool>()
 
+    fun toContentText(): String {
+        val text = parts.filterIsInstance<UIMessagePart.Text>()
+            .joinToString(separator = "\n") { it.text }
+        return text.replace(Regex("<think(?:ing)?>([\\s\\S]*?)(?:</think(?:ing)?>|$)"), "").trim()
+    }
+
+    fun getToolCalls() = parts.filterIsInstance<UIMessagePart.ToolCall>()
+
+    fun getToolResults() = parts.filterIsInstance<UIMessagePart.ToolResult>()
+
+    /** Alias for [generationTimeMs] expected by ported UI. */
+    val generationDurationMs: Long?
+        get() = generationTimeMs
+
     fun isValidToUpload() = parts.any { part ->
         when (part) {
             is UIMessagePart.Text -> part.text.isNotBlank()

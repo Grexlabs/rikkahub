@@ -395,12 +395,14 @@ data class ChatStorageSettings(
     val saveMediaToApp: Boolean = false,
     val saveMediaToDownloads: Boolean = true,
     val keepExternalCopies: Boolean = true,
+    val imageMaxLongEdgePx: Int = 2048,
 )
 
 @kotlinx.serialization.Serializable
 data class AssistantOverlayConfig(
     val assistantId: kotlin.uuid.Uuid? = null,
     val enabled: Boolean = false,
+    val modelId: kotlin.uuid.Uuid? = null,
 )
 
 enum class ContextPriority {

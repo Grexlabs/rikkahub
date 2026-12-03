@@ -66,6 +66,43 @@ data class Assistant(
     val enableTimeReminder: Boolean = false, // 时间间隔提醒注入
     val timeReminderIntervalMinutes: Int = 60, // 时间提醒间隔（分钟，至少 1 分钟）
     val allowConversationSystemPrompt: Boolean = false, // 允许对话单独重写 system prompt
+    val maxTokenUsage: Int = 81920,
+    val contextPriority: ContextPriority = ContextPriority.BALANCED,
+    val enableMemorySearchTool: Boolean = false,
+    val useRagMemoryRetrieval: Boolean = true,
+    val ragSimilarityThreshold: Float = 0.45f,
+    val ragLimit: Int = 10,
+    val ragIncludeEpisodes: Boolean = true,
+    val ragIncludeCore: Boolean = true,
+    val enableRagLogging: Boolean = false,
+    val enableMemoryConsolidation: Boolean = false,
+    val consolidationDelayMinutes: Int = 30,
+    val lastConsolidationTime: Long = 0L,
+    val lastConsolidationResult: String = "",
+    val notificationStartHour: Int = 7,
+    val notificationEndHour: Int = 22,
+    val notificationFrequencyHours: Int = 4,
+    val lastNotificationTime: Long = 0L,
+    val lastNotificationContent: String = "",
+    val enableSpontaneous: Boolean = false,
+    val spontaneousMessageMode: SpontaneousMessageMode = SpontaneousMessageMode.BOTH,
+    val spontaneousPrompt: String = "",
+    val alternateGreetings: List<String> = emptyList(),
+    val cycleIntrosOnNewChat: Boolean = false,
+    val thinkingBudget: Int? = -1,
+    val backgroundDim: Float = 0.6f,
+    val useAssistantMaterialYouColors: Boolean = false,
+    val materialYouColorIndex: Int = 0,
+    val customMaterialYouColor: String? = null,
+    val learningMode: Boolean = false,
+    val enabledLorebookIds: Set<Uuid> = emptySet(),
+    val enableAutomaticSkillInvocation: Boolean = true,
+    val smartContextManagement: Boolean = true,
+    val enableHistorySummarization: Boolean = false,
+    val maxSearchResultsRetained: Int? = null,
+    val archiveImagesAfterMessageAge: Int? = null,
+    val enableTimeAwareness: Boolean = false,
+    val enableContextRefresh: Boolean = false,
 )
 
 @Serializable
@@ -215,6 +252,8 @@ sealed class PromptInjection {
         val caseSensitive: Boolean = false, // 大小写敏感
         val scanDepth: Int = 4, // 扫描最近N条消息
         val constantActive: Boolean = false, // 常驻激活（无需匹配）
+        val activationType: LorebookActivationType = LorebookActivationType.KEYWORDS,
+        val attachments: List<ModeAttachment> = emptyList(),
     ) : PromptInjection()
 }
 
@@ -226,9 +265,32 @@ data class Lorebook(
     val id: Uuid = Uuid.random(),
     val name: String = "",
     val description: String = "",
+    val cover: Avatar? = null,
     val enabled: Boolean = true,
-    val entries: List<PromptInjection.RegexInjection> = emptyList(),
+    val entries: List<LorebookEntry> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
 )
+
+fun LorebookEntry.isTriggered(context: String): Boolean {
+    if (!enabled) return false
+    if (activationType == LorebookActivationType.ALWAYS) return true
+    if (activationType == LorebookActivationType.RAG) return false
+    if (keywords.isEmpty()) return false
+    return keywords.any { keyword ->
+        if (useRegex) {
+            try {
+                val options = if (caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
+                Regex(keyword, options).containsMatchIn(context)
+            } catch (e: Exception) {
+                false
+            }
+        } else {
+            if (caseSensitive) context.contains(keyword)
+            else context.contains(keyword, ignoreCase = true)
+        }
+    }
+}
 
 /**
  * 检查 RegexInjection 是否被触发

@@ -1027,6 +1027,7 @@ class ChatAttachmentRepository(
                 ocrStatus = ChatAttachmentOcrStatus.FAILED.name,
                 updatedAt = System.currentTimeMillis(),
             )
+            else -> {}
         }
         chatAttachmentDao.update(updatedAttachment)
         if (!updatedAttachment.ocrText.isNullOrBlank()) {
