@@ -126,18 +126,6 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            // RAG + LiteRT-LM native runtimes are not part of the lastchat UI port;
-            // excluding them keeps the arm64 APK under the 30 MB delivery budget.
-            excludes += listOf(
-                "**/liblitertlm_jni.so",
-                "**/libLiteRt.so",
-                "**/libLiteRtClGlAccelerator.so",
-                "**/libonnxruntime.so",
-                "**/libgecko_embedding_model_jni.so",
-                "**/libgemma_embedding_model_jni.so",
-                "**/libtext_chunker_jni.so",
-                "**/libsqlite_vector_store_jni.so",
-            )
         }
         resources {
             // BouncyCastle 的 Picnic 后量子签名查找表（约 1.2MB），JSch 用不到
