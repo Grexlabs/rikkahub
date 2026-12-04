@@ -111,7 +111,8 @@ import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.UIMessagePart
-import me.rerere.ai.ui.handleMessageChunk
+import me.rerere.ai.ui.StreamChunkHandler
+import me.rerere.ai.ui.handleTextGenerationResult
 import me.rerere.ai.ui.isEmptyUIMessage
 import me.rerere.ai.ui.limitContext
 import me.rerere.ai.ui.stripEphemeralToolImagePayloads
@@ -2019,7 +2020,7 @@ internal fun createSkillManagementTool(
                 onUpdateTurnScopedSkillIds(outcome.updatedTurnScopedSkillIds)
             }
 
-            buildJsonObject {
+            listOf(UIMessagePart.Text(buildJsonObject {
                 put("updated", JsonPrimitive(outcome.updatedTurnScopedSkillIds != currentTurnScopedSkillIds))
                 put(
                     "activated",
@@ -2062,7 +2063,7 @@ internal fun createSkillManagementTool(
                     "enabled_skill_ids",
                     JsonArray(outcome.activeSkillIds.map { JsonPrimitive(it.toString()) })
                 )
-            }
+            }.toString()))
         }
     )
 }
@@ -2218,7 +2219,7 @@ class GenerationHandler(
                                 context = context,
                                 model = model,
                                 assistant = assistant,
-                                onlyLatest = true
+                                settings = settings
                             )
                         )
                     )
@@ -2246,13 +2247,15 @@ class GenerationHandler(
                 transformers = outputTransformers,
                 context = context,
                 model = model,
-                assistant = assistant
+                assistant = assistant,
+                settings = settings
             )
             messages = messages.onGenerationFinish(
                 transformers = outputTransformers,
                 context = context,
                 model = model,
-                assistant = assistant
+                assistant = assistant,
+                settings = settings
             )
             // A provider that returns nothing at all would otherwise finish silently and
             // leave the chat looking stuck. Surface a real error instead.
@@ -2313,7 +2316,10 @@ class GenerationHandler(
                             UIMessagePart.ToolResult(
                                 toolName = toolCall.toolName,
                                 toolCallId = toolCall.toolCallId,
-                                content = result,
+                                content = JsonPrimitive(
+                                    result.filterIsInstance<UIMessagePart.Text>()
+                                        .joinToString("\n") { it.text }
+                                ),
                                 arguments = args,
                                 metadata = toolCall.metadata
                             )
@@ -2348,7 +2354,8 @@ class GenerationHandler(
                                 transformers = outputTransformers,
                                 context = context,
                                 model = model,
-                                assistant = assistant
+                                assistant = assistant,
+                                settings = settings
                             )
                         )
                     )
@@ -2362,7 +2369,8 @@ class GenerationHandler(
                         transformers = outputTransformers,
                         context = context,
                         model = model,
-                        assistant = assistant
+                        assistant = assistant,
+                        settings = settings
                     )
                 )
             )
@@ -3373,7 +3381,6 @@ class GenerationHandler(
             model = model,
             temperature = assistant.temperature,
             topP = assistant.topP,
-            topK = null,
             maxTokens = if (buildResult.messageBudgetTokens != null) {
                 smartOutputTokenBudget(model, assistant.maxTokens) ?: assistant.maxTokens
             } else {
@@ -3495,6 +3502,7 @@ class GenerationHandler(
             // networks. Instead of failing the whole turn, retry the stream a few times
             // and tell the UI that it is resuming so the answer continues.
             var streamAttempt = 0
+            val streamHandler = StreamChunkHandler(model)
             while (true) {
                 try {
                     providerImpl.streamText(
@@ -3502,7 +3510,7 @@ class GenerationHandler(
                         messages = internalMessages,
                         params = params
                     ).collect { chunk ->
-                        messages = messages.handleMessageChunk(chunk = chunk, model = model)
+                        messages = streamHandler.handle(messages, chunk)
                 (chunk as? me.rerere.ai.ui.StreamChunk.Usage)?.let { usageChunk ->
                     val usage = usageChunk.usage
                     transformedUsage?.let { estimate ->
@@ -3590,14 +3598,14 @@ class GenerationHandler(
                 providerSetting = provider,
                 stream = false
             ))
-            val chunk = providerImpl.generateText(
+            val result = providerImpl.generateText(
                 providerSetting = provider,
                 messages = internalMessages,
                 params = params,
             )
-            messages = messages.handleMessageChunk(chunk = chunk, model = model)
+            messages = messages.handleTextGenerationResult(result, model)
             messages = messages.withReasoningAsAnswerIfEmpty()
-            chunk.usage?.let { usage ->
+            result.usage?.let { usage ->
                 transformedUsage?.let { estimate ->
                     onContextUsage(
                         ContextTokenEstimator.reconcileProviderCount(
@@ -3679,7 +3687,7 @@ class GenerationHandler(
                 val params = it.jsonObject
                 val content =
                     params["content"]?.jsonPrimitive?.contentOrNull ?: error("content is required")
-                json.encodeToJsonElement(AssistantMemory.serializer(), onCreation(content))
+                listOf(UIMessagePart.Text(json.encodeToJsonElement(AssistantMemory.serializer(), onCreation(content)).toString()))
             }
         ))
         add(Tool(
@@ -3707,7 +3715,7 @@ class GenerationHandler(
                     params["content"]?.jsonPrimitive?.contentOrNull ?: error("content is required")
                 val before = memoryRepo.getMemoryById(id)
                 val updated = onUpdate(id, content)
-                buildJsonObject {
+                val payload = buildJsonObject {
                     put("id", JsonPrimitive(updated.id))
                     put("content", JsonPrimitive(updated.content))
                     put("type", JsonPrimitive(updated.type))
@@ -3720,6 +3728,7 @@ class GenerationHandler(
                         put("before_timestamp", JsonPrimitive(previous.timestamp))
                     }
                 }
+                listOf(UIMessagePart.Text(payload.toString()))
             }
         ))
         add(Tool(
@@ -3741,7 +3750,7 @@ class GenerationHandler(
                 val id = params["id"]?.jsonPrimitive?.intOrNull ?: error("id is required")
                 val before = memoryRepo.getMemoryById(id)
                 onDelete(id)
-                buildJsonObject {
+                val payload = buildJsonObject {
                     put("deleted", JsonPrimitive(true))
                     before?.let { memory ->
                         put("id", JsonPrimitive(memory.id))
@@ -3753,6 +3762,7 @@ class GenerationHandler(
                         memory.significance?.let { put("significance", JsonPrimitive(it)) }
                     }
                 }
+                listOf(UIMessagePart.Text(payload.toString()))
             }
         ))
         if (onSearch != null) {
@@ -3797,7 +3807,7 @@ class GenerationHandler(
                     val query = params["query"]?.jsonPrimitive?.contentOrNull ?: error("query is required")
                     val limit = params["limit"]?.jsonPrimitive?.intOrNull ?: 5
                     val timeRange = params["time_range"]?.jsonPrimitive?.contentOrNull
-                    onSearch(query, limit, timeRange)
+                    listOf(UIMessagePart.Text(onSearch(query, limit, timeRange).toString()))
                 }
             ))
         }
@@ -3830,6 +3840,7 @@ class GenerationHandler(
 
             var messages = listOf(UIMessage.user(prompt))
             var translatedText = ""
+            val streamHandler = StreamChunkHandler(model)
 
             providerHandler.streamText(
                 providerSetting = provider,
@@ -3839,7 +3850,7 @@ class GenerationHandler(
                     temperature = 0.3f,
                 ),
             ).collect { chunk ->
-                messages = messages.handleMessageChunk(chunk)
+                messages = streamHandler.handle(messages, chunk)
                 translatedText = messages.lastOrNull()?.toContentText() ?: ""
 
                 if (translatedText.isNotBlank()) {

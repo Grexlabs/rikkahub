@@ -1177,6 +1177,8 @@ private fun ProviderSetting.catalogBaseUrl(): String {
         is ProviderSetting.Claude -> baseUrl
         is ProviderSetting.Google -> baseUrl
         is ProviderSetting.OpenAI -> baseUrl
+        is ProviderSetting.ChatGPT -> baseUrl
+        is ProviderSetting.Grok -> baseUrl
         is ProviderSetting.ComfyUI -> baseUrl
         is ProviderSetting.LiteRtLocal -> ""
 
@@ -1202,6 +1204,9 @@ private fun ProviderSetting.catalogProviderTokens(): Set<String> {
                 if ("ollama" in base) add("ollama")
             }
         }
+
+        is ProviderSetting.ChatGPT -> setOf("chatgpt", "openai")
+        is ProviderSetting.Grok -> setOf("xai", "grok")
 
         is ProviderSetting.ComfyUI -> setOf("comfyui")
         is ProviderSetting.LiteRtLocal -> emptySet()
@@ -1516,6 +1521,18 @@ private fun ModelCatalogEntry.matchesProviderHint(providerHint: ProviderSetting?
             }
         }
 
+        is ProviderSetting.ChatGPT -> if (providerHint.baseUrl.contains("api.openai.com", ignoreCase = true)) {
+            setOf("openai")
+        } else {
+            emptySet()
+        }
+
+        is ProviderSetting.Grok -> if (providerHint.baseUrl.contains("api.x.ai", ignoreCase = true)) {
+            setOf("xai", "grok")
+        } else {
+            emptySet()
+        }
+
         is ProviderSetting.ComfyUI -> emptySet()
 
         is ProviderSetting.LiteRtLocal -> emptySet()
@@ -1635,6 +1652,10 @@ private fun ProviderSetting.withCatalogManagedIcon(
             customIconUri = resolvedIcon,
         )
 
+        is ProviderSetting.ChatGPT -> copy(customIconUri = resolvedIcon)
+
+        is ProviderSetting.Grok -> copy(customIconUri = resolvedIcon)
+
         is ProviderSetting.Google -> copy(customIconUri = resolvedIcon)
 
         is ProviderSetting.Claude -> copy(customIconUri = resolvedIcon)
@@ -1660,11 +1681,6 @@ private fun CatalogProvider.toProviderSetting(): ProviderSetting? {
             baseUrl = baseUrl,
             chatCompletionsPath = chatCompletionsPath,
             useResponseApi = useResponseApi,
-            reasoningBehavior = reasoningBehavior?.toReasoningRequestBehavior(),
-            streamOptionsMode = streamOptionsMode,
-            imageResponseModalitiesMode = imageResponseModalitiesMode,
-            reasoningContentReplayMode = reasoningContentReplayMode,
-            promptCacheMode = promptCacheMode,
         )
 
         CatalogProviderType.GOOGLE -> ProviderSetting.Google(
@@ -1693,6 +1709,8 @@ private val CatalogProvider.matchType: CatalogProviderType
 private val ProviderSetting.matchType: CatalogProviderType
     get() = when (this) {
         is ProviderSetting.OpenAI -> CatalogProviderType.OPENAI
+        is ProviderSetting.ChatGPT -> CatalogProviderType.OPENAI
+        is ProviderSetting.Grok -> CatalogProviderType.OPENAI
         is ProviderSetting.Google -> CatalogProviderType.GOOGLE
         is ProviderSetting.Claude -> CatalogProviderType.CLAUDE
         is ProviderSetting.ComfyUI -> CatalogProviderType.OPENAI
@@ -1704,6 +1722,8 @@ private val ProviderSetting.matchType: CatalogProviderType
 private fun ProviderSetting.baseUrlForCatalogMatch(): String {
     return when (this) {
         is ProviderSetting.OpenAI -> baseUrl
+        is ProviderSetting.ChatGPT -> baseUrl
+        is ProviderSetting.Grok -> baseUrl
         is ProviderSetting.Google -> baseUrl
         is ProviderSetting.Claude -> baseUrl
         is ProviderSetting.ComfyUI -> baseUrl

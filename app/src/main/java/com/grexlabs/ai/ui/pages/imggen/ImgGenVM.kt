@@ -26,8 +26,10 @@ import com.grexlabs.ai.data.datastore.findModelById
 import com.grexlabs.ai.data.datastore.findProvider
 import com.grexlabs.ai.data.db.entity.GenMediaEntity
 import com.grexlabs.ai.data.repository.GenMediaRepository
-import com.grexlabs.ai.data.files.FilesManager.createImageFileFromBase64
-import com.grexlabs.ai.data.files.FilesManager.getImagesDir
+import com.grexlabs.ai.utils.createImageFileFromBase64
+import com.grexlabs.ai.utils.getImagesDir
+import me.rerere.ai.ui.ImageGenSize
+import kotlinx.coroutines.flow.toList
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
@@ -164,14 +166,17 @@ class ImgGenVM(
                             model = model,
                             prompt = _prompt.value,
                             numOfImages = _numberOfImages.value,
-                            aspectRatio = _aspectRatio.value,
+                            size = when (_aspectRatio.value) {
+                                ImageAspectRatio.SQUARE -> ImageGenSize.SQUARE_1024
+                                ImageAspectRatio.LANDSCAPE -> ImageGenSize.LANDSCAPE_1536
+                                ImageAspectRatio.PORTRAIT -> ImageGenSize.PORTRAIT_1536
+                            }.value,
                             customHeaders = model.customHeaders,
                             customBody = model.customBodies,
-                            inputImages = readSelectedImageInputs(requiresPublicUrl = true),
                         )
-                        val result = providerManager.getProviderByType(provider)
+                        providerManager.getProviderByType(provider)
                             .generateImage(providerSetting, params)
-                        result.items
+                            .toList()
                     }
                 }
 
@@ -211,7 +216,7 @@ class ImgGenVM(
      * picked image is uploaded to a free public host first and only falls back to an inline
      * data URL when the upload is not possible.
      */
-    private suspend fun readSelectedImageInputs(requiresPublicUrl: Boolean = false): List<String> {
+    private suspend fun readSelectedImageInputs(): List<String> {
         val url = _sourceImageUrl.value.trim()
         if (url.isNotBlank()) return listOf(url)
         val uri = _selectedImageUri.value ?: return emptyList()
@@ -224,18 +229,6 @@ class ImgGenVM(
                 emptyList()
             } else {
                 val mimeType = resolver.getType(uri) ?: "image/jpeg"
-                if (requiresPublicUrl) {
-                    val file = java.io.File(
-                        getApplication<Application>().cacheDir,
-                        "imggen_source_${System.currentTimeMillis()}.${mimeType.substringAfterLast('/', "jpg")}",
-                    )
-                    file.writeBytes(bytes)
-                    val hosted = com.grexlabs.ai.data.ai.tools.FreeImageHost.uploadImage(file)
-                    file.delete()
-                    if (hosted != null) {
-                        return listOf(hosted)
-                    }
-                }
                 listOf("data:$mimeType;base64,${base64Encode(bytes)}")
             }
         } catch (e: Exception) {

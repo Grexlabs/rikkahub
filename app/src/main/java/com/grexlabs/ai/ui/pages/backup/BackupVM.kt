@@ -1,5 +1,6 @@
 package com.grexlabs.ai.ui.pages.backup
 
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,11 +17,15 @@ import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.SettingsStore
 import com.grexlabs.ai.data.datastore.WebDavConfig
 import com.grexlabs.ai.data.model.Assistant
+import com.grexlabs.ai.data.model.Conversation
+import com.grexlabs.ai.data.files.FilesManager
 import com.grexlabs.ai.service.workspace.WorkspaceEnvironmentManager
 import com.grexlabs.ai.data.sync.BackupContentOption
 import com.grexlabs.ai.data.sync.webdav.WebDavBackupItem
 import com.grexlabs.ai.data.sync.importer.ChatboxImporter
 import com.grexlabs.ai.data.sync.importer.CherryStudioProviderImporter
+import com.grexlabs.ai.data.sync.importer.DeepSeekImportResult
+import com.grexlabs.ai.data.sync.importer.DeepSeekMigrator
 import com.grexlabs.ai.data.sync.WebdavSync
 import com.grexlabs.ai.data.sync.S3Sync
 import com.grexlabs.ai.data.sync.S3BackupItem
@@ -36,12 +41,20 @@ class BackupVM(
     private val modelMetadataResolver: ModelMetadataResolver,
     private val conversationRepository: com.grexlabs.ai.data.repository.ConversationRepository,
     private val environmentManager: WorkspaceEnvironmentManager,
+    private val deepSeekMigrator: DeepSeekMigrator,
+    private val filesManager: FilesManager,
 ) : ViewModel() {
     val settings = settingsStore.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = Settings.dummy()
     )
+
+    val localBackupItems = MutableStateFlow(WebDavConfig.BackupItem.entries)
+
+    fun updateLocalBackupItems(items: List<WebDavConfig.BackupItem>) {
+        localBackupItems.value = items
+    }
 
     val webDavBackupItems = MutableStateFlow<UiState<List<WebDavBackupItem>>>(UiState.Idle)
 
@@ -160,36 +173,47 @@ class BackupVM(
     }
 
     suspend fun restoreFromChatBox(file: File) {
-        val imported = withContext(Dispatchers.IO) {
-            ChatboxImporter.import(file)
-        }
+        val current = settingsStore.settingsFlow.first()
+        val conversations = mutableListOf<Conversation>()
+        val imported = ChatboxImporter.importStreaming(
+            file = file,
+            assistantId = current.assistantId,
+            providers = current.providers,
+            saveImage = { resource ->
+                filesManager.createChatFilesByByteArrays(
+                    byteArrays = listOf(resource.bytes),
+                    displayName = resource.fileName,
+                    mimeType = resource.mimeType,
+                ).firstOrNull()?.toString()
+            },
+            onConversation = { conversations.add(it) },
+        )
 
         val resolvedProviders = imported.providers.map(modelMetadataResolver::applyToProvider)
 
-        if (resolvedProviders.isEmpty() && imported.conversations.isEmpty() && imported.assistants.isEmpty()) {
+        if (resolvedProviders.isEmpty() && conversations.isEmpty()) {
             throw IllegalArgumentException("No importable data found in ChatBox export")
         }
 
-        imported.conversations.forEach { conversation ->
+        conversations.forEach { conversation ->
             conversationRepository.insertConversation(conversation)
         }
 
-        Log.i(TAG, "restoreFromChatBox: import ${resolvedProviders.size} providers, ${imported.conversations.size} conversations, ${imported.assistants.size} assistants")
-        
+        Log.i(TAG, "restoreFromChatBox: import ${resolvedProviders.size} providers, ${conversations.size} conversations")
+
         settingsStore.update { current ->
-            var updated = current
-            if (resolvedProviders.isNotEmpty()) {
-                updated = updated.copy(
+            if (resolvedProviders.isEmpty()) {
+                current
+            } else {
+                current.copy(
                     providers = mergeImportedProviders(current.providers, resolvedProviders)
                 )
             }
-            if (imported.assistants.isNotEmpty()) {
-                updated = updated.copy(
-                    assistants = current.assistants + imported.assistants
-                )
-            }
-            updated
         }
+    }
+
+    suspend fun restoreFromDeepSeek(uri: Uri): DeepSeekImportResult {
+        return deepSeekMigrator.import(uri)
     }
 
     suspend fun restoreFromCherryStudio(file: File) {

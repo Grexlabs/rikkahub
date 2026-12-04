@@ -463,13 +463,16 @@ internal fun AssistantBasicContent(
                 ) {
                     BackgroundPicker(
                         background = assistant.background,
-                        backgroundOpacity = assistant.backgroundOpacity,
+                        backgroundDim = assistant.backgroundDim,
                         onUpdate = { background ->
                             onUpdate(
                                 assistant.copy(
                                     background = background
                                 )
                             )
+                        },
+                        onDimChange = { dim ->
+                            onUpdate(assistant.copy(backgroundDim = dim))
                         }
                     )
                 }

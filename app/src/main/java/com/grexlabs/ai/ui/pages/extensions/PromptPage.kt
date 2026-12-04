@@ -546,19 +546,25 @@ private fun InjectionPositionSelector(
 
 private fun InjectionPosition.usesStandaloneMessage(): Boolean = when (this) {
     InjectionPosition.BEFORE_SYSTEM_PROMPT,
-    InjectionPosition.AFTER_SYSTEM_PROMPT -> false
+    InjectionPosition.BEFORE_SYSTEM,
+    InjectionPosition.AFTER_SYSTEM_PROMPT,
+    InjectionPosition.AFTER_SYSTEM -> false
 
     InjectionPosition.TOP_OF_CHAT,
     InjectionPosition.BOTTOM_OF_CHAT,
+    InjectionPosition.BEFORE_LATEST,
     InjectionPosition.AT_DEPTH -> true
 }
 
 @Composable
 private fun getPositionLabel(position: InjectionPosition): String = when (position) {
-    InjectionPosition.BEFORE_SYSTEM_PROMPT -> stringResource(R.string.prompt_page_position_before_system)
-    InjectionPosition.AFTER_SYSTEM_PROMPT -> stringResource(R.string.prompt_page_position_after_system)
+    InjectionPosition.BEFORE_SYSTEM_PROMPT,
+    InjectionPosition.BEFORE_SYSTEM -> stringResource(R.string.prompt_page_position_before_system)
+    InjectionPosition.AFTER_SYSTEM_PROMPT,
+    InjectionPosition.AFTER_SYSTEM -> stringResource(R.string.prompt_page_position_after_system)
     InjectionPosition.TOP_OF_CHAT -> stringResource(R.string.prompt_page_position_top_of_chat)
-    InjectionPosition.BOTTOM_OF_CHAT -> stringResource(R.string.prompt_page_position_bottom_of_chat)
+    InjectionPosition.BOTTOM_OF_CHAT,
+    InjectionPosition.BEFORE_LATEST -> stringResource(R.string.prompt_page_position_bottom_of_chat)
     InjectionPosition.AT_DEPTH -> stringResource(R.string.prompt_page_position_at_depth)
 }
 
@@ -1076,15 +1082,15 @@ private fun RegexInjectionEditDialog(
                     style = MaterialTheme.typography.titleSmall
                 )
                 InjectionPositionSelector(
-                    position = entry.position,
-                    onSelect = { onEdit(entry.copy(position = it)) }
+                    position = entry.injectionPosition,
+                    onSelect = { onEdit(entry.copy(injectionPosition = it)) }
                 )
 
-                AnimatedVisibility(visible = entry.position == InjectionPosition.AT_DEPTH) {
+                AnimatedVisibility(visible = entry.injectionPosition == InjectionPosition.AT_DEPTH) {
                     OutlinedTextField(
-                        value = entry.injectDepth.toString(),
+                        value = entry.depth.toString(),
                         onValueChange = {
-                            it.toIntOrNull()?.let { d -> onEdit(entry.copy(injectDepth = d)) }
+                            it.toIntOrNull()?.let { d -> onEdit(entry.copy(depth = d)) }
                         },
                         label = { Text(stringResource(R.string.prompt_page_inject_depth)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -1181,7 +1187,7 @@ private fun RegexInjectionEditDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
 
-                AnimatedVisibility(visible = entry.position.usesStandaloneMessage()) {
+                AnimatedVisibility(visible = entry.injectionPosition.usesStandaloneMessage()) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             stringResource(R.string.prompt_page_injection_role),

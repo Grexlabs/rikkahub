@@ -84,6 +84,16 @@ import com.grexlabs.ai.utils.downloadFileToSystem
 import org.koin.compose.koinInject
 
 @Composable
+fun ChatMessageServerToolStep(tool: UIMessagePart.ServerTool) {
+    ToolCallItem(
+        toolName = tool.toolName,
+        arguments = tool.input ?: kotlinx.serialization.json.JsonObject(emptyMap()),
+        content = tool.output,
+        loading = !tool.isFinished,
+    )
+}
+
+@Composable
 fun ToolCallItem(
     toolName: String,
     arguments: JsonElement,

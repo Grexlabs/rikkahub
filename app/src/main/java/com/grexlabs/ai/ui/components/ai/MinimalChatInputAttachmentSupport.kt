@@ -3,7 +3,7 @@ package com.grexlabs.ai.ui.components.ai
 import android.content.Context
 import android.net.Uri
 import me.rerere.ai.ui.UIMessagePart
-import com.grexlabs.ai.data.files.FileUtils.getFileNameFromUri
+import com.grexlabs.ai.utils.getFileNameFromUri
 import com.grexlabs.ai.data.repository.ChatAttachmentManager
 
 private const val PDF_MIME_TYPE = "application/pdf"

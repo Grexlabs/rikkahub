@@ -113,24 +113,31 @@ fun ReasoningButton(
     modifier: Modifier = Modifier,
     model: Model? = null,
     onlyIcon: Boolean = false,
-    reasoningTokens: Int,
+    reasoningTokens: Int = 0,
+    reasoningLevel: ReasoningLevel? = null,
     shape: Shape = com.grexlabs.ai.ui.theme.AppShapes.CardMedium,
-    onUpdateReasoningTokens: (Int) -> Unit,
+    onUpdateReasoningTokens: ((Int) -> Unit)? = null,
+    onUpdateReasoningLevel: ((ReasoningLevel) -> Unit)? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
     var showReasoningPicker by remember { mutableStateOf(false) }
+    val resolvedTokens = reasoningLevel?.budgetTokens ?: reasoningTokens
+    val handleUpdate: (Int) -> Unit = { tokens ->
+        onUpdateReasoningTokens?.invoke(tokens)
+            ?: onUpdateReasoningLevel?.invoke(ReasoningLevel.fromBudgetTokens(tokens))
+    }
 
     if (showReasoningPicker) {
         ReasoningPicker(
             model = model,
-            reasoningTokens = reasoningTokens,
+            reasoningTokens = resolvedTokens,
             onDismissRequest = { showReasoningPicker = false },
-            onUpdateReasoningTokens = onUpdateReasoningTokens
+            onUpdateReasoningTokens = handleUpdate
         )
     }
 
     ToggleSurface(
-        checked = ReasoningLevel.fromBudgetTokens(reasoningTokens).isEnabled,
+        checked = ReasoningLevel.fromBudgetTokens(resolvedTokens).isEnabled,
         checkedColor = Color.Transparent,
         uncheckedColor = Color.Transparent,
         contentColor = contentColor,

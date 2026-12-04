@@ -45,6 +45,10 @@ class ChatInputState {
     var pendingAttachments by mutableStateOf(listOf<ChatInputAttachment>())
         private set
     var editingMessage by mutableStateOf<Uuid?>(null)
+    var editingReasoning by mutableStateOf<TextFieldState?>(null)
+        private set
+    private var editingReasoningPart: UIMessagePart.Reasoning? = null
+    private var editingAttachmentUrls: Set<String> = emptySet()
     var loading by mutableStateOf(false)
     /**
      * Bumped by [clearInput] so in-flight STT final results cannot rewrite the composer
@@ -60,6 +64,9 @@ class ChatInputState {
         textContent.setTextAndPlaceCursorAtEnd("")
         setMessageContentWithIds(emptyList(), emptyList())
         editingMessage = null
+        editingReasoning = null
+        editingReasoningPart = null
+        editingAttachmentUrls = emptySet()
         sttCommitEpoch++
     }
 
@@ -93,11 +100,21 @@ class ChatInputState {
     fun setContents(contents: List<UIMessagePart>) {
         val text = contents.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
         textContent.setTextAndPlaceCursorAtEnd(text)
+        editingReasoningPart = contents.filterIsInstance<UIMessagePart.Reasoning>().firstOrNull()
+        editingReasoning = editingReasoningPart?.let { TextFieldState(it.reasoning) }
+        editingAttachmentUrls = contents.mapNotNull { it.attachmentUrlOrNull() }.toSet()
         setMessageContentWithIds(contents.filter { it.isEditableAttachment() })
     }
 
     fun getContents(): List<UIMessagePart> {
-        return listOf(UIMessagePart.Text(textContent.text.toString())) + messageContent
+        val reasoningPart = editingReasoning?.let { state ->
+            editingReasoningPart?.copy(reasoning = state.text.toString())
+        }
+        return buildList {
+            add(UIMessagePart.Text(textContent.text.toString()))
+            if (reasoningPart != null && reasoningPart.reasoning.isNotBlank()) add(reasoningPart)
+            addAll(messageContent)
+        }
     }
 
     fun isEmpty(): Boolean {
@@ -188,6 +205,12 @@ class ChatInputState {
         }
     }
 
+    fun shouldDeleteFileOnRemove(part: UIMessagePart): Boolean {
+        val url = part.attachmentUrlOrNull() ?: return false
+        if (!url.startsWith("file:")) return false
+        return !isEditing() || url !in editingAttachmentUrls
+    }
+
     private fun newAttachmentInstanceId(): String {
         return Uuid.random().toString()
     }
@@ -198,6 +221,14 @@ private fun UIMessagePart.isEditableAttachment(): Boolean {
         this is UIMessagePart.Video ||
         this is UIMessagePart.Audio ||
         this is UIMessagePart.Document
+}
+
+private fun UIMessagePart.attachmentUrlOrNull(): String? = when (this) {
+    is UIMessagePart.Image -> url
+    is UIMessagePart.Video -> url
+    is UIMessagePart.Audio -> url
+    is UIMessagePart.Document -> url
+    else -> null
 }
 
 data class ChatInputAttachment(

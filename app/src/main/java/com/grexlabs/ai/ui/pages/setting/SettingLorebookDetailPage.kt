@@ -1061,9 +1061,12 @@ containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceCon
                     onOptionSelected = { injectionPosition = it },
                     optionToString = { position ->
                         when (position) {
+                            InjectionPosition.BEFORE_SYSTEM_PROMPT,
                             InjectionPosition.BEFORE_SYSTEM -> stringResource(R.string.injection_position_before_system)
+                            InjectionPosition.AFTER_SYSTEM_PROMPT,
                             InjectionPosition.AFTER_SYSTEM -> stringResource(R.string.injection_position_after_system)
                             InjectionPosition.TOP_OF_CHAT -> stringResource(R.string.injection_position_top_of_chat)
+                            InjectionPosition.BOTTOM_OF_CHAT,
                             InjectionPosition.BEFORE_LATEST -> stringResource(R.string.injection_position_before_latest)
                             InjectionPosition.AT_DEPTH -> stringResource(R.string.injection_position_at_depth)
                         }

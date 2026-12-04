@@ -10,6 +10,7 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import me.rerere.ai.ui.UIMessage
 import com.grexlabs.ai.data.datastore.ConversationSortOrder
@@ -20,6 +21,7 @@ import com.grexlabs.ai.data.db.dao.FavoriteDAO
 import com.grexlabs.ai.data.db.dao.MessageNodeDAO
 import com.grexlabs.ai.data.db.entity.ConversationEntity
 import com.grexlabs.ai.data.db.entity.MessageNodeEntity
+import com.grexlabs.ai.data.db.entity.UsageStatsEntity
 import com.grexlabs.ai.data.db.fts.MessageFtsManager
 import com.grexlabs.ai.data.db.fts.MessageSearchSort
 import com.grexlabs.ai.data.files.FilesManager
@@ -581,7 +583,26 @@ class ConversationRepository(
     suspend fun addTokenUsage(inputTokens: Long, outputTokens: Long, cachedTokens: Long) {
         usageStatsDAO?.addTokenUsage(inputTokens, outputTokens, cachedTokens)
     }
+
+    fun getUsageStatsLast12MonthsFlow(): Flow<UsageStatsEntity> =
+        usageStatsDAO?.getStatsFlow()?.map { it ?: UsageStatsEntity() } ?: flowOf(UsageStatsEntity())
+
+    fun getAllDailyActivityFlow(): Flow<List<ActivityDayCount>> = flowOf(emptyList())
+
+    fun getAverageMessageLength(assistantId: Uuid): Flow<Int> = flowOf(100)
+
+    suspend fun getConversationCountOfAssistant(assistantId: Uuid): Int =
+        countConversationsByAssistant()[assistantId] ?: 0
+
+    suspend fun deleteConversationOfAssistant(assistantId: Uuid) {
+        getConversationsOfAssistant(assistantId).first().forEach { deleteConversation(it) }
+    }
 }
+
+data class ActivityDayCount(
+    val date: String,
+    val messageCount: Int,
+)
 
 /**
  * 轻量级的会话查询结果，不包含 nodes 和 suggestions 字段

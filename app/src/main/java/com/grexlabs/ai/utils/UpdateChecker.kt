@@ -2,10 +2,12 @@ package com.grexlabs.ai.utils
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.os.Environment
 import android.widget.Toast
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +46,10 @@ class UpdateChecker(
 
     fun clearForcedCheck() {
         _isForcedCheck.value = false
+    }
+
+    fun forceUpdateCheck() {
+        requestCheck(force = true)
     }
 
     fun isUpdateIgnored(context: Context, version: String, forceCheck: Boolean = false): Boolean {
@@ -94,8 +100,8 @@ class UpdateChecker(
         emit(UiState.Error(it))
     }.flowOn(Dispatchers.IO)
 
-    fun downloadUpdate(context: Context, download: UpdateDownload) {
-        runCatching {
+    fun downloadUpdate(context: Context, download: UpdateDownload): Long? {
+        return runCatching {
             val request = DownloadManager.Request(download.url.toUri()).apply {
                 // 设置下载时通知栏的标题和描述
                 setTitle(download.name)
@@ -110,11 +116,55 @@ class UpdateChecker(
             // 获取系统的DownloadManager
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(request)
-            // 你可以保存返回的downloadId到本地，以便后续查询下载进度或状态
         }.onFailure {
             Toast.makeText(context, "Failed to update", Toast.LENGTH_SHORT).show()
             context.openUrl(download.url) // 跳转到下载页面
+        }.getOrNull()
+    }
+
+    fun observeDownload(context: Context, downloadId: Long): Flow<DownloadProgress> = flow {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        while (true) {
+            val cursor = dm.query(DownloadManager.Query().setFilterById(downloadId))
+            val progress = if (cursor != null && cursor.moveToFirst()) {
+                DownloadProgress(
+                    bytesDownloaded = cursor.getLong(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                    ),
+                    totalBytes = cursor.getLong(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                    ),
+                    status = cursor.getInt(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                    ),
+                    localUri = cursor.getString(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)
+                    ),
+                )
+            } else {
+                DownloadProgress()
+            }
+            cursor?.close()
+            emit(progress)
+            if (progress.status == DownloadManager.STATUS_SUCCESSFUL ||
+                progress.status == DownloadManager.STATUS_FAILED
+            ) {
+                break
+            }
+            delay(500)
         }
+    }.flowOn(Dispatchers.IO)
+
+    fun canInstallDownloadedUpdate(context: Context): Boolean =
+        context.packageManager.canRequestPackageInstalls()
+
+    fun installDownloadedUpdate(context: Context, localUri: String) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(localUri.toUri(), "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 }
 

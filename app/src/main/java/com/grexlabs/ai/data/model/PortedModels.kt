@@ -2,6 +2,7 @@ package com.grexlabs.ai.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -202,6 +203,7 @@ data class LorebookEntry(
     val name: String = "",
     val prompt: String = "",
     val enabled: Boolean = true,
+    val priority: Int = 0,
     val injectionPosition: InjectionPosition = InjectionPosition.AFTER_SYSTEM,
     val depth: Int = 0,  // Only used when injectionPosition is AT_DEPTH
     
@@ -404,6 +406,12 @@ data class AssistantOverlayConfig(
     val assistantId: kotlin.uuid.Uuid? = null,
     val enabled: Boolean = false,
     val modelId: kotlin.uuid.Uuid? = null,
+    val autoStartStt: Boolean = false,
+    val autoSendOnSttFinish: Boolean = false,
+    val autoReadReply: Boolean = false,
+    val attachScreenshot: Boolean = false,
+    val waveOriginX: Float = 0.5f,
+    val waveOriginY: Float = 0.5f,
 )
 
 enum class ContextPriority {

@@ -49,7 +49,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.bettertext.highlight.LocalCodeHighlighter
 import com.grexlabs.ai.R
 import com.grexlabs.ai.ui.components.nav.BackButton
-import com.grexlabs.ai.ui.components.richtext.HighlightCodeVisualTransformation
+import com.grexlabs.ai.ui.components.richtext.rememberHighlightCodeVisualTransformation
 import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.ui.theme.CustomColors
 import com.grexlabs.ai.ui.theme.JetbrainsMono
@@ -1008,9 +1008,6 @@ internal fun CustomJsOptions(
         )
     }
 
-    val highlighter = LocalCodeHighlighter.current
-    val darkMode = LocalDarkMode.current
-
     FormItem(
         label = {
             Text(stringResource(R.string.search_detail_search_script))
@@ -1024,10 +1021,9 @@ internal fun CustomJsOptions(
             modifier = Modifier.fillMaxWidth(),
             minLines = 8,
             maxLines = 20,
-            visualTransformation = HighlightCodeVisualTransformation(
+            visualTransformation = rememberHighlightCodeVisualTransformation(
+                code = options.searchScript,
                 language = "javascript",
-                highlighter = highlighter,
-                darkMode = darkMode
             ),
             textStyle = MaterialTheme.typography.bodySmall.merge(fontFamily = JetbrainsMono),
         )
@@ -1056,10 +1052,9 @@ internal fun CustomJsOptions(
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 )
             },
-            visualTransformation = HighlightCodeVisualTransformation(
+            visualTransformation = rememberHighlightCodeVisualTransformation(
+                code = options.scrapeScript,
                 language = "javascript",
-                highlighter = highlighter,
-                darkMode = darkMode
             ),
             textStyle = MaterialTheme.typography.bodySmall.merge(fontFamily = JetbrainsMono),
         )

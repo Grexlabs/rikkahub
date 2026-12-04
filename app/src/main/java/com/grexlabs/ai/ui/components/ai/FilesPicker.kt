@@ -70,6 +70,7 @@ import me.rerere.hugeicons.stroke.Voice
 import com.grexlabs.ai.R
 import com.grexlabs.ai.Screen
 import com.grexlabs.ai.data.ai.mcp.McpManager
+import com.grexlabs.ai.data.ai.mcp.McpServerConfig
 import com.grexlabs.ai.data.datastore.Settings
 import com.grexlabs.ai.data.datastore.findProvider
 import com.grexlabs.ai.data.db.entity.WorkspaceEntity
@@ -458,6 +459,71 @@ private fun WorkspacePickerListItem(
             },
             onDismiss = { showSheet = false },
         )
+    }
+}
+
+// MCP 选择页，作为子页面嵌在加号 sheet 里
+@Composable
+private fun McpPickerPage(
+    assistant: Assistant,
+    servers: List<McpServerConfig>,
+    mcpManager: McpManager,
+    onUpdateAssistant: (Assistant) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.75f)
+            .padding(horizontal = 16.dp),
+    ) {
+        SheetHeader(
+            title = stringResource(R.string.mcp_picker_title),
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
+                }
+            },
+        )
+        McpPicker(
+            assistant = assistant,
+            servers = servers,
+            modifier = Modifier.weight(1f),
+            onUpdateAssistant = onUpdateAssistant,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun McpPickerListItem(
+    assistant: Assistant,
+    servers: List<McpServerConfig>,
+    mcpManager: McpManager,
+    shapes: ListItemShapes,
+    onClick: () -> Unit,
+) {
+    val enabledCount = remember(servers, assistant.mcpServers) {
+        servers.count { it.commonOptions.enable && assistant.mcpServers.contains(it.id) }
+    }
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = shapes,
+        leadingContent = {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Rounded.Extension,
+                contentDescription = null,
+            )
+        },
+        trailingContent = {
+            if (enabledCount > 0) {
+                CountBadge(count = enabledCount)
+            } else {
+                Icon(HugeIcons.ArrowRight01, contentDescription = null)
+            }
+        },
+    ) {
+        Text(stringResource(R.string.mcp_picker_title))
     }
 }
 

@@ -174,7 +174,7 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
 
     suspend fun getCombinedMemoriesOfAssistant(assistantId: String): List<com.grexlabs.ai.data.model.AssistantMemory> = emptyList()
 
-    suspend fun getEpisodeEntitiesOfAssistant(assistantId: String): List<Any> = emptyList()
+    suspend fun getEpisodeEntitiesOfAssistant(assistantId: String): List<com.grexlabs.ai.data.db.entity.ChatEpisodeEntity> = emptyList()
 
     suspend fun addMemory(assistantId: String, content: String): com.grexlabs.ai.data.model.AssistantMemory =
         com.grexlabs.ai.data.model.AssistantMemory(id = 0, content = content)

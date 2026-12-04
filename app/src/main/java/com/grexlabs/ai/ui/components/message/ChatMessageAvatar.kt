@@ -32,7 +32,7 @@ import com.grexlabs.ai.utils.toLocalString
 @Composable
 fun ChatMessageUserAvatar(
     message: UIMessage,
-    previousRole: MessageRole?,
+    previousRole: MessageRole? = null,
     avatar: Avatar,
     nickname: String,
     modifier: Modifier = Modifier,
@@ -75,7 +75,7 @@ fun ChatMessageUserAvatar(
 @Composable
 fun ChatMessageAssistantAvatar(
     message: UIMessage,
-    previousRole: MessageRole?,
+    previousRole: MessageRole? = null,
     loading: Boolean,
     model: Model?,
     assistant: Assistant?,

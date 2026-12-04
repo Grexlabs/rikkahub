@@ -671,8 +671,11 @@ object ChatboxImporter {
         is ProviderSetting.OpenAI -> "openai|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
         is ProviderSetting.Google -> "google|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
         is ProviderSetting.Claude -> "claude|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
+        is ProviderSetting.ChatGPT -> "chatgpt|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
+        is ProviderSetting.Grok -> "grok|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
         // 账号型提供商不会从外部导入，只按 id 区分
         is ProviderSetting.Account -> "account|${provider.id}"
+        else -> provider.id.toString()
     }
 
     private fun ProviderSetting.providerTypeName(): String = when (this) {

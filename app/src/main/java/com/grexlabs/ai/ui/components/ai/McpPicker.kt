@@ -268,6 +268,12 @@ fun McpPicker(
                                     is McpStatus.Error -> Tag(type = TagType.ERROR) {
                                         Text(stringResource(R.string.mcp_status_error_short))
                                     }
+                                    is McpStatus.Reconnecting -> Tag(type = TagType.INFO) {
+                                        Text(stringResource(R.string.mcp_status_connecting))
+                                    }
+                                    else -> Tag(type = TagType.DEFAULT) {
+                                        Text(stringResource(R.string.mcp_status_disconnected))
+                                    }
                                 }
                             }
                             val currentStatus = status

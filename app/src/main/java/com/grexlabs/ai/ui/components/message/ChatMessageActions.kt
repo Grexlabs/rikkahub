@@ -82,6 +82,8 @@ fun ColumnScope.ChatMessageActionButtons(
     onModeClick: ((me.rerere.ai.ui.UsedMode) -> Unit)? = null,
     onMemoryClick: ((me.rerere.ai.ui.UsedMemory) -> Unit)? = null,
     ttsProviderOverride: TTSProviderSetting? = null,
+    onTranslate: ((UIMessage, java.util.Locale) -> Unit)? = null,
+    onClearTranslation: (UIMessage) -> Unit = {},
 ) {
     val context = LocalContext.current
     val settings = LocalSettings.current
@@ -212,6 +214,9 @@ fun ChatMessageActionsSheet(
     onMarkdownPreview: () -> Unit,
     onWebViewPreview: () -> Unit,
     onSaveAsFile: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
     onDismissRequest: () -> Unit
 ) {
     val haptics = rememberPremiumHaptics()

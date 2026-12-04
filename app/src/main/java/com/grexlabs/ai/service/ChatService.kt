@@ -57,6 +57,7 @@ import com.grexlabs.ai.data.event.AppEventBus
 import com.grexlabs.ai.data.files.FilesManager
 import com.grexlabs.ai.data.model.Assistant
 import com.grexlabs.ai.data.model.Conversation
+import com.grexlabs.ai.data.model.MessageNode
 import com.grexlabs.ai.data.model.bindConfig
 import com.grexlabs.ai.data.model.cancelInterruptedTools
 import com.grexlabs.ai.data.model.deleteMessage

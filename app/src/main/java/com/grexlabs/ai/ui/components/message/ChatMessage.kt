@@ -228,8 +228,14 @@ fun ChatMessage(
                 ChatMessageActionButtons(
                     message = message,
                     onRegenerate = onRegenerate,
-                    node = node,
-                    onUpdate = onUpdate,
+                    node = me.rerere.ai.ui.MessageNode(
+                        id = node.id,
+                        messages = node.messages,
+                        selectIndex = node.selectIndex,
+                    ),
+                    onUpdate = { updated ->
+                        onUpdate(node.copy(messages = updated.messages, selectIndex = updated.selectIndex))
+                    },
                     onOpenActionSheet = {
                         showActionsSheet = true
                     },
@@ -262,6 +268,7 @@ fun ChatMessage(
             },
             isFavorite = isFavorite,
             onToggleFavorite = onToggleFavorite,
+            onMarkdownPreview = {},
             onWebViewPreview = {
                 val textContent = message.parts
                     .filterIsInstance<UIMessagePart.Text>()
@@ -295,6 +302,35 @@ fun ChatMessage(
 
 // 思考链折叠时默认保留的尾部步骤数
 private const val COLLAPSED_VISIBLE_STEPS = 2
+
+@Composable
+private fun ChatMessageToolStep(
+    tool: UIMessagePart.Tool,
+    loading: Boolean,
+    assistant: Assistant?,
+    onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)?,
+    onToolAnswer: ((toolCallId: String, answer: String) -> Unit)?,
+) {
+    ToolCallItem(
+        toolName = tool.toolName,
+        arguments = tool.inputAsJson(),
+        content = tool.output
+            .filterIsInstance<UIMessagePart.Text>()
+            .lastOrNull()
+            ?.let { runCatching { JsonInstant.parseToJsonElement(it.text) }.getOrNull() },
+        loading = loading,
+    )
+}
+
+@Composable
+private fun ChatMessageNoticeStep(notice: UIMessagePart.Notice) {
+    Text(
+        text = notice.title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
 
 @OptIn(FlowPreview::class)
 @Composable
@@ -460,7 +496,7 @@ private fun MessagePartsBlock(
                                                 ) {
                                                     MarkdownBlock(
                                                         content = paragraph,
-                                                        streaming = streamingText && index == paragraphs.lastIndex,
+                                                        streamingTextReveal = streamingText && index == paragraphs.lastIndex,
                                                         onClickCitation = handleClickCitation,
                                                     )
                                                 }
@@ -474,7 +510,7 @@ private fun MessagePartsBlock(
                                             scope = AssistantAffectScope.ASSISTANT,
                                             visual = true,
                                         ),
-                                        streaming = streamingText,
+                                        streamingTextReveal = streamingText,
                                         onClickCitation = handleClickCitation,
                                         modifier = Modifier
                                             .animateContentSize()
@@ -632,9 +668,10 @@ private fun Modifier.clipDrawing(shape: Shape): Modifier = drawWithCache {
 private fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
     var expand by remember { mutableStateOf(false) }
     val urls = remember(annotations) {
-        annotations.map { annotation ->
+        annotations.mapNotNull { annotation ->
             when (annotation) {
                 is UIMessageAnnotation.UrlCitation -> annotation.url
+                is UIMessageAnnotation.OcrActivity -> null
             }
         }
     }
@@ -678,6 +715,18 @@ private fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
                                             }
                                         )
                                     }
+                                }
+                                is UIMessageAnnotation.OcrActivity -> {
+                                    val pages = annotation.pageNumbers
+                                        .takeIf { it.isNotEmpty() }
+                                        ?.joinToString(", ")
+                                    Text(
+                                        text = buildString {
+                                            append("${index + 1}. ")
+                                            append(annotation.fileName ?: annotation.source.name.lowercase())
+                                            if (pages != null) append(" ($pages)")
+                                        }
+                                    )
                                 }
                             }
                         }

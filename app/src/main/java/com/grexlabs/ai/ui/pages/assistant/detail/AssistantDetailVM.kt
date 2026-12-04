@@ -52,6 +52,7 @@ class AssistantDetailVM(
     private val providerManager: me.rerere.ai.provider.ProviderManager,
     private val appStorageRepository: AppStorageRepository,
     private val embeddingService: EmbeddingService,
+    private val workspaceRepository: com.grexlabs.ai.data.repository.WorkspaceRepository,
 ) : ViewModel() {
     private val assistantId = runCatching { Uuid.parse(id) }
         .onFailure { Log.w(TAG, "Invalid assistant id route parameter: $id", it) }
@@ -149,6 +150,10 @@ class AssistantDetailVM(
         }.stateIn(
             scope = viewModelScope, started = SharingStarted.Lazily, initialValue = emptyList()
         )
+
+    val workspaces = workspaceRepository.listFlow().stateIn(
+        scope = viewModelScope, started = SharingStarted.Lazily, initialValue = emptyList()
+    )
 
     val tags = settingsStore
         .settingsFlow

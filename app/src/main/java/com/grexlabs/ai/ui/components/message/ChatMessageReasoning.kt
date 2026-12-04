@@ -179,7 +179,7 @@ private fun ReasoningContent(
                     visual = true,
                 ),
                 style = reasoningTextStyle,
-                streaming = loading,
+                streamingTextReveal = loading,
                 modifier = Modifier.fillMaxSize(),
             )
         }
