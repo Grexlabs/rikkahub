@@ -114,11 +114,11 @@ sealed class UIMessagePart {
     @SerialName("reasoning")
     data class Reasoning(
         val reasoning: String,
-        val title: String? = null,
         val createdAt: Instant = Clock.System.now(),
         val finishedAt: Instant? = Clock.System.now(),
         override var metadata: JsonObject? = null,
         val reasoningType: ReasoningType = ReasoningType.REASONING_TEXT,
+        val title: String? = null,
     ) : UIMessagePart()
 
     @Serializable
