@@ -1177,8 +1177,8 @@ private fun ProviderSetting.catalogBaseUrl(): String {
         is ProviderSetting.Claude -> baseUrl
         is ProviderSetting.Google -> baseUrl
         is ProviderSetting.OpenAI -> baseUrl
-        is ProviderSetting.ChatGPT -> baseUrl
-        is ProviderSetting.Grok -> baseUrl
+        is ProviderSetting.ChatGPT -> ""
+        is ProviderSetting.Grok -> ""
         is ProviderSetting.ComfyUI -> baseUrl
         is ProviderSetting.LiteRtLocal -> ""
 
@@ -1521,17 +1521,9 @@ private fun ModelCatalogEntry.matchesProviderHint(providerHint: ProviderSetting?
             }
         }
 
-        is ProviderSetting.ChatGPT -> if (providerHint.baseUrl.contains("api.openai.com", ignoreCase = true)) {
-            setOf("openai")
-        } else {
-            emptySet()
-        }
+        is ProviderSetting.ChatGPT -> setOf("openai")
 
-        is ProviderSetting.Grok -> if (providerHint.baseUrl.contains("api.x.ai", ignoreCase = true)) {
-            setOf("xai", "grok")
-        } else {
-            emptySet()
-        }
+        is ProviderSetting.Grok -> setOf("xai", "grok")
 
         is ProviderSetting.ComfyUI -> emptySet()
 
@@ -1722,8 +1714,8 @@ private val ProviderSetting.matchType: CatalogProviderType
 private fun ProviderSetting.baseUrlForCatalogMatch(): String {
     return when (this) {
         is ProviderSetting.OpenAI -> baseUrl
-        is ProviderSetting.ChatGPT -> baseUrl
-        is ProviderSetting.Grok -> baseUrl
+        is ProviderSetting.ChatGPT -> ""
+        is ProviderSetting.Grok -> ""
         is ProviderSetting.Google -> baseUrl
         is ProviderSetting.Claude -> baseUrl
         is ProviderSetting.ComfyUI -> baseUrl

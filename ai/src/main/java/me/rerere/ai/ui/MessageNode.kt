@@ -11,6 +11,8 @@ data class MessageNode(
     val messages: List<UIMessage>,
     val selectIndex: Int = 0,
     val forceTurnBreakBefore: Boolean = false,
+    @Transient
+    val isFavorite: Boolean = false,
 ) {
     val currentMessage get() = if (messages.isEmpty() || selectIndex !in messages.indices) {
         if (messages.isNotEmpty()) {

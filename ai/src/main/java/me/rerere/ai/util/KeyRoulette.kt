@@ -5,8 +5,15 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
+data class KeyHealth(
+    val hasAuthError: Boolean = false,
+    val hasQuotaError: Boolean = false,
+)
+
 interface KeyRoulette {
     fun next(keys: String, providerId: String = ""): String
+
+    fun getKeyHealth(keyId: String): KeyHealth = KeyHealth()
 
     companion object {
         fun default(): KeyRoulette = DefaultKeyRoulette()

@@ -38,6 +38,7 @@ fun ImagePreviewDialog(
     initialPage: Int = 0,
     // 底部操作栏里额外的按钮，参数是当前页
     actions: @Composable RowScope.(page: Int) -> Unit = {},
+    prompt: String? = null,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current

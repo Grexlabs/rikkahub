@@ -204,6 +204,8 @@ data class LorebookEntry(
     val prompt: String = "",
     val enabled: Boolean = true,
     val priority: Int = 0,
+    val constantActive: Boolean = false,
+    val role: me.rerere.ai.core.MessageRole = me.rerere.ai.core.MessageRole.USER,
     val injectionPosition: InjectionPosition = InjectionPosition.AFTER_SYSTEM,
     val depth: Int = 0,  // Only used when injectionPosition is AT_DEPTH
     

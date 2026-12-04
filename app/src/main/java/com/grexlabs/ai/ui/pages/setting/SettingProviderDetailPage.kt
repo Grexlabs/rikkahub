@@ -315,6 +315,9 @@ private fun ProviderSetting.apiModelCacheKey(): String {
             models.size.toString(),
         )
 
+        is ProviderSetting.ChatGPT -> listOf("chatgpt", id.toString(), models.size.toString())
+        is ProviderSetting.Grok -> listOf("grok", id.toString(), models.size.toString())
+
         is ProviderSetting.DrawFreeAai -> listOf(
             "draw_freeaai",
             id.toString(),
@@ -334,6 +337,8 @@ private fun ProviderSetting.canFetchApiModels(): Boolean {
         is ProviderSetting.Claude -> apiKeyPool.any { it.enabled } || apiKey.isNotBlank()
         is ProviderSetting.ComfyUI -> workflowJson.isNotBlank()
         is ProviderSetting.LiteRtLocal -> false // on-device: no remote model list
+        is ProviderSetting.ChatGPT -> credential != null
+        is ProviderSetting.Grok -> credential != null
 
         is ProviderSetting.DrawFreeAai -> false // on-device: no remote model list
     }
@@ -2018,6 +2023,8 @@ containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceCon
                                 is ProviderSetting.Claude -> parentProvider.apiKeyPool.any { it.enabled } || parentProvider.apiKey.isNotBlank()
                                 is ProviderSetting.ComfyUI -> parentProvider.workflowJson.isNotBlank()
                                 is ProviderSetting.LiteRtLocal -> true
+                                is ProviderSetting.ChatGPT -> parentProvider.credential != null
+                                is ProviderSetting.Grok -> parentProvider.credential != null
 
                                 is ProviderSetting.DrawFreeAai -> true
                             }
@@ -2187,6 +2194,8 @@ private suspend fun probeModelCapabilities(
 
         is ProviderSetting.ComfyUI -> null
         is ProviderSetting.LiteRtLocal -> null
+        is ProviderSetting.ChatGPT -> null
+        is ProviderSetting.Grok -> null
 
         is ProviderSetting.DrawFreeAai -> null
     }
@@ -2315,7 +2324,7 @@ private suspend fun <T : ProviderSetting> probeToolSupport(
                             required = emptyList(),
                         )
                     },
-                    execute = { JsonNull },
+                    execute = { emptyList() },
                 )
             ),
             thinkingBudget = 0,
@@ -2324,9 +2333,8 @@ private suspend fun <T : ProviderSetting> probeToolSupport(
         ),
     )
 
-    return response.primaryMessage()
-        ?.parts
-        ?.filterIsInstance<UIMessagePart.ToolCall>()
+    return response.message.parts
+        .filterIsInstance<UIMessagePart.ToolCall>()
         ?.any { it.toolName == CAPABILITY_PROBE_TOOL_NAME }
         ?: false
 }
@@ -2350,9 +2358,8 @@ private suspend fun <T : ProviderSetting> probeReasoningSupport(
         ),
     )
 
-    return response.primaryMessage()
-        ?.parts
-        ?.any { part ->
+    return response.message.parts
+        .any { part ->
             part is UIMessagePart.Reasoning && part.reasoning.isNotBlank()
         }
         ?: false
@@ -2424,6 +2431,8 @@ private fun buildToolProbeCustomBodies(provider: ProviderSetting): List<CustomBo
 
         is ProviderSetting.ComfyUI -> emptyList()
         is ProviderSetting.LiteRtLocal -> emptyList()
+        is ProviderSetting.ChatGPT -> emptyList()
+        is ProviderSetting.Grok -> emptyList()
 
         is ProviderSetting.DrawFreeAai -> emptyList()
     }

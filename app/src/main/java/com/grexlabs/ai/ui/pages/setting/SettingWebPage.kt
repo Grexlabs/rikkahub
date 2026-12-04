@@ -146,7 +146,7 @@ fun SettingWebPage(
                 webServerBackgroundSetupShown = true,
             )
         ) {
-            WebServerService.start(context, request.port)
+            startWebServer(context, request.port)
             pendingStart = null
         }
     }
@@ -328,7 +328,7 @@ fun SettingWebPage(
                                 serverLoading = serverState.isLoading,
                                 onPrimaryClick = {
                                     if (canStopServer) {
-                                        WebServerService.stop(context)
+                                        stopWebServer(context)
                                     } else {
                                         val parsedPort = portText.toIntOrNull()?.coerceIn(1024, 65535)
                                             ?: settings.webServerPort
@@ -751,4 +751,17 @@ private fun Context.isIgnoringBatteryOptimization(): Boolean {
     }
     val powerManager = getSystemService(PowerManager::class.java) ?: return true
     return powerManager.isIgnoringBatteryOptimizations(packageName)
+}
+
+private fun startWebServer(context: Context, port: Int) {
+    val intent = Intent(context, WebServerService::class.java).apply {
+        action = WebServerService.ACTION_START
+        putExtra(WebServerService.EXTRA_PORT, port)
+        putExtra(WebServerService.EXTRA_LOCALHOST_ONLY, false)
+    }
+    ContextCompat.startForegroundService(context, intent)
+}
+
+private fun stopWebServer(context: Context) {
+    context.stopService(Intent(context, WebServerService::class.java))
 }

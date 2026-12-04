@@ -7,6 +7,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import com.grexlabs.ai.data.datastore.SettingsStore
@@ -598,7 +599,7 @@ class WorkspaceRepository(
     // ---- lastchat UI compatibility shims ----
     suspend fun findByNameOrCreateDefault(): WorkspaceEntity? {
         val first = try {
-            kotlinx.coroutines.flow.first(dao.listFlow()).firstOrNull()
+            dao.listFlow().firstOrNull()
         } catch (e: Exception) { null }
         return first ?: create("default")
     }

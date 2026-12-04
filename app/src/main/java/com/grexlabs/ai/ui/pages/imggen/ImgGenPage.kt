@@ -127,8 +127,9 @@ import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.ui.context.LocalToaster
 import com.grexlabs.ai.ui.modifier.lastChatSheetContainerColor
 import com.grexlabs.ai.ui.theme.LocalDarkMode
-import com.grexlabs.ai.data.files.FilesManager.saveMessageImage
+import com.grexlabs.ai.data.files.FilesManager
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import java.io.File
 import androidx.compose.material3.AlertDialog
 
@@ -733,6 +734,7 @@ private fun ImageGalleryScreen(
     vm: ImgGenVM,
 ) {
     val generatedImages = vm.generatedImages.collectAsLazyPagingItems()
+    val filesManager: FilesManager = koinInject()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -849,7 +851,7 @@ private fun ImageGalleryScreen(
                                             onClick = {
                                                 scope.launch {
                                                     try {
-                                                        context.saveMessageImage("file://${it.filePath}")
+                                                        filesManager.saveMessageImage(context, "file://${it.filePath}")
                                                         toaster.show(
                                                             message = context.getString(R.string.imggen_page_image_saved_success),
                                                             type = ToastType.Success

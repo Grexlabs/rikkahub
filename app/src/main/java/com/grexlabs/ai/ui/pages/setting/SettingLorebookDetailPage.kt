@@ -103,8 +103,8 @@ import com.grexlabs.ai.ui.hooks.rememberPremiumHaptics
 import com.grexlabs.ai.ui.theme.AppShapes
 import com.grexlabs.ai.ui.theme.LocalDarkMode
 import com.grexlabs.ai.utils.OwnedFileDirectory
-import com.grexlabs.ai.data.files.FileUtils.getFileNameFromUri
-import com.grexlabs.ai.data.files.FileUtils.getFileMimeType
+import com.grexlabs.ai.utils.getFileNameFromUri
+import com.grexlabs.ai.utils.getFileMimeType
 import com.grexlabs.ai.utils.importOwnedFile
 import com.grexlabs.ai.utils.importOwnedFiles
 import com.grexlabs.ai.utils.LorebookExportImport

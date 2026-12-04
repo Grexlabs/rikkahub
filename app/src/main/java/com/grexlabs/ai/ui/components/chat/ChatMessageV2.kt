@@ -185,8 +185,8 @@ import com.grexlabs.ai.utils.base64Encode
 import com.grexlabs.ai.utils.copyMessageToClipboard
 import com.grexlabs.ai.utils.downloadFileToSystem
 import com.grexlabs.ai.utils.formatNumber
-import com.grexlabs.ai.data.files.FileUtils.getFileMimeType
-import com.grexlabs.ai.data.files.FileUtils.getFileNameFromUri
+import com.grexlabs.ai.utils.getFileMimeType
+import com.grexlabs.ai.utils.getFileNameFromUri
 import com.grexlabs.ai.utils.jsonPrimitiveOrNull
 import com.grexlabs.ai.utils.openAttachmentUri
 import com.grexlabs.ai.data.datastore.getEffectiveDisplaySetting

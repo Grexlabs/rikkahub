@@ -908,7 +908,7 @@ private fun LorebookEditSheet(
                         style = MaterialTheme.typography.titleSmall
                     )
                     FilledTonalIconButton(onClick = {
-                        entryEditState.open(PromptInjection.RegexInjection())
+                        entryEditState.open(LorebookEntry())
                     }) {
                         Icon(HugeIcons.Add01, stringResource(R.string.prompt_page_add_entry))
                     }
@@ -1203,8 +1203,8 @@ private fun RegexInjectionEditDialog(
                 }
 
                 OutlinedTextField(
-                    value = entry.content,
-                    onValueChange = { onEdit(entry.copy(content = it)) },
+                    value = entry.prompt,
+                    onValueChange = { onEdit(entry.copy(prompt = it)) },
                     label = { Text(stringResource(R.string.prompt_page_injection_content)) },
                     modifier = Modifier
                         .fillMaxWidth()

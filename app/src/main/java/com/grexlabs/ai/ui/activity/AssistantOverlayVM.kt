@@ -72,7 +72,6 @@ class AssistantOverlayVM(
             conversationId = id,
             message = message,
             regenerateAssistantMsg = true,
-            suppressCompletionNotification = false,
         )
     }
 

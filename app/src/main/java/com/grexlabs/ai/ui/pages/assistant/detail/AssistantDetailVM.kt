@@ -53,10 +53,38 @@ class AssistantDetailVM(
     private val appStorageRepository: AppStorageRepository,
     private val embeddingService: EmbeddingService,
     private val workspaceRepository: com.grexlabs.ai.data.repository.WorkspaceRepository,
+    private val skillManager: com.grexlabs.ai.data.skills.SkillManager,
 ) : ViewModel() {
     private val assistantId = runCatching { Uuid.parse(id) }
         .onFailure { Log.w(TAG, "Invalid assistant id route parameter: $id", it) }
         .getOrElse { com.grexlabs.ai.data.datastore.DEFAULT_ASSISTANT_ID }
+
+    val memoryId: String get() = assistantId.toString()
+
+    val memoryFiles = memoryRepository.getFilesFlow(assistantId.toString()).stateIn(
+        scope = viewModelScope, started = SharingStarted.Lazily, initialValue = emptyList()
+    )
+
+    private val _skills = kotlinx.coroutines.flow.MutableStateFlow<List<com.grexlabs.ai.data.skills.SkillMetadata>>(emptyList())
+    val skills: kotlinx.coroutines.flow.StateFlow<List<com.grexlabs.ai.data.skills.SkillMetadata>> = _skills
+
+    init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _skills.value = skillManager.listSkills()
+        }
+    }
+
+    fun organizeMemory() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _skills.value = skillManager.listSkills()
+        }
+    }
+
+    fun deleteMemory(memory: com.grexlabs.ai.data.model.MemoryFile) {
+        viewModelScope.launch {
+            memoryRepository.deleteFile(assistantId.toString(), memory.path, memory.version)
+        }
+    }
 
     val settings: StateFlow<Settings> =
         settingsStore.settingsFlow.stateIn(viewModelScope, SharingStarted.Lazily, Settings.dummy())

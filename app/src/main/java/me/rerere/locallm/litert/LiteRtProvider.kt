@@ -18,13 +18,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.TokenUsage
+import me.rerere.ai.provider.EmbeddingGenerationParams
+import me.rerere.ai.provider.EmbeddingGenerationResult
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
-import me.rerere.ai.ui.MessageChunk
+import me.rerere.ai.provider.TextGenerationResult
+import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
-import me.rerere.ai.ui.UIMessageChoice
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.coalesceConsecutiveToolMessages
 import me.rerere.common.platform.PlatformLog
@@ -45,8 +47,6 @@ class LiteRtProvider(
     private val embedder: LiteRtEmbedder,
     private val inferenceManager: LocalInferenceManager,
 ) : Provider<ProviderSetting.LiteRtLocal> {
-    override val supportsEmbeddings: Boolean = true
-
     private val gson = Gson()
 
     override suspend fun listModels(providerSetting: ProviderSetting.LiteRtLocal): List<Model> =
@@ -56,7 +56,7 @@ class LiteRtProvider(
         providerSetting: ProviderSetting.LiteRtLocal,
         messages: List<UIMessage>,
         params: TextGenerationParams,
-    ): MessageChunk {
+    ): TextGenerationResult {
         val installed = requireInstalled(params)
         return inferenceManager.withLease(LocalInferenceWorkload.CHAT, installed.id) {
             val loaded = runtime.acquire(installed)
@@ -76,17 +76,11 @@ class LiteRtProvider(
                     if (text.isNotBlank()) add(UIMessagePart.Text(text))
                     addAll(reply.toolCalls.toUiToolCalls(gson))
                 }
-                MessageChunk(
+                TextGenerationResult(
                     id = Uuid.random().toString(),
                     model = params.model.modelId,
-                    choices = listOf(
-                        UIMessageChoice(
-                            index = 0,
-                            delta = null,
-                            message = UIMessage(role = MessageRole.ASSISTANT, parts = parts),
-                            finishReason = if (reply.toolCalls.isNotEmpty()) "tool_calls" else "stop",
-                        )
-                    ),
+                    message = UIMessage(role = MessageRole.ASSISTANT, parts = parts),
+                    finishReason = if (reply.toolCalls.isNotEmpty()) "tool_calls" else "stop",
                     usage = TokenUsage(
                         promptTokens = benchmark.lastPrefillTokenCount.coerceAtLeast(0),
                         completionTokens = benchmark.lastDecodeTokenCount.coerceAtLeast(0),
@@ -114,7 +108,7 @@ class LiteRtProvider(
         providerSetting: ProviderSetting.LiteRtLocal,
         messages: List<UIMessage>,
         params: TextGenerationParams,
-    ): Flow<MessageChunk> {
+    ): Flow<StreamChunk> {
         val installed = requireInstalled(params)
         return flow {
             inferenceManager.withLease(LocalInferenceWorkload.CHAT, installed.id) {
@@ -126,6 +120,10 @@ class LiteRtProvider(
                 )
                 val sendable = preparedMessages.sendable
                 val modelId = params.model.modelId
+                val textId = Uuid.random().toString()
+                val reasoningId = Uuid.random().toString()
+                var textStarted = false
+                var reasoningStarted = false
 
                 runtime.setGenerating(effective)
                 var accumulated = ""
@@ -150,54 +148,47 @@ class LiteRtProvider(
                             emittedReasoning = reasoningFull
                             emittedText = textFull
 
-                            if (reasoningDelta.isNotEmpty() || textDelta.isNotEmpty()) {
-                                val parts = buildList {
-                                    if (reasoningDelta.isNotEmpty()) {
-                                        add(UIMessagePart.Reasoning(reasoning = reasoningDelta, finishedAt = null))
-                                    }
-                                    if (textDelta.isNotEmpty()) add(UIMessagePart.Text(textDelta))
+                            if (reasoningDelta.isNotEmpty()) {
+                                if (!reasoningStarted) {
+                                    reasoningStarted = true
+                                    emit(StreamChunk.ReasoningStart(reasoningId))
                                 }
-                                emit(
-                                    MessageChunk(
-                                        id = modelId,
-                                        model = modelId,
-                                        choices = listOf(
-                                            UIMessageChoice(
-                                                index = 0,
-                                                delta = UIMessage(role = MessageRole.ASSISTANT, parts = parts),
-                                                message = null,
-                                                finishReason = null,
-                                            )
-                                        ),
-                                    )
-                                )
+                                emit(StreamChunk.ReasoningDelta(reasoningId, reasoningDelta))
+                            }
+                            if (textDelta.isNotEmpty()) {
+                                if (!textStarted) {
+                                    textStarted = true
+                                    emit(StreamChunk.TextStart(textId))
+                                }
+                                emit(StreamChunk.TextDelta(textId, textDelta))
                             }
                         }
 
+                    if (reasoningStarted) emit(StreamChunk.ReasoningEnd(reasoningId))
+                    if (textStarted) emit(StreamChunk.TextEnd(textId))
+
                     val toolParts = lastToolCalls.toUiToolCalls(gson)
+                    toolParts.filterIsInstance<UIMessagePart.ToolCall>().forEach { call ->
+                        emit(StreamChunk.ToolCallStart(call.toolCallId, call.toolName))
+                        emit(StreamChunk.ToolCallDelta(call.toolCallId, inputDelta = call.arguments))
+                        emit(StreamChunk.ToolCallEnd(call.toolCallId))
+                    }
                     val benchmark = conversation.getBenchmarkInfo()
                     emit(
-                        MessageChunk(
-                            id = modelId,
-                            model = modelId,
-                            choices = listOf(
-                                UIMessageChoice(
-                                    index = 0,
-                                    delta = if (toolParts.isEmpty()) {
-                                        UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())
-                                    } else {
-                                        UIMessage(role = MessageRole.ASSISTANT, parts = toolParts)
-                                    },
-                                    message = null,
-                                    finishReason = if (toolParts.isNotEmpty()) "tool_calls" else "stop",
-                                )
-                            ),
-                            usage = TokenUsage(
+                        StreamChunk.Usage(
+                            TokenUsage(
                                 promptTokens = benchmark.lastPrefillTokenCount.coerceAtLeast(0),
                                 completionTokens = benchmark.lastDecodeTokenCount.coerceAtLeast(0),
                                 totalTokens = (benchmark.lastPrefillTokenCount + benchmark.lastDecodeTokenCount)
                                     .coerceAtLeast(0),
-                            ),
+                            )
+                        )
+                    )
+                    emit(
+                        StreamChunk.Finish(
+                            finishReason = if (toolParts.isNotEmpty()) "tool_calls" else "stop",
+                            responseId = modelId,
+                            model = modelId,
                         )
                     )
                 } catch (t: Throwable) {
@@ -217,25 +208,19 @@ class LiteRtProvider(
         }
     }
 
-    override suspend fun generateImage(
-        providerSetting: ProviderSetting,
-        params: me.rerere.ai.provider.ImageGenerationParams,
-    ): me.rerere.ai.ui.ImageGenerationResult {
-        error("Local provider does not support image generation")
-    }
-
-    override suspend fun createEmbedding(
+    override suspend fun generateEmbedding(
         providerSetting: ProviderSetting.LiteRtLocal,
-        input: List<String>,
-        model: Model,
-    ): List<List<Float>> {
-        if (input.isEmpty()) return emptyList()
-        val installed = store.get(model.modelId)
-            ?: throw IllegalStateException("model_not_installed:${model.modelId}")
-        check(installed.kind == LocalModelKind.EMBEDDING) { "not_embedding_model:${model.modelId}" }
-        return inferenceManager.withLease(LocalInferenceWorkload.EMBEDDING, installed.id) {
+        params: EmbeddingGenerationParams,
+    ): EmbeddingGenerationResult {
+        val input = params.input
+        if (input.isEmpty()) return EmbeddingGenerationResult(params.model.modelId, emptyList())
+        val installed = store.get(params.model.modelId)
+            ?: throw IllegalStateException("model_not_installed:${params.model.modelId}")
+        check(installed.kind == LocalModelKind.EMBEDDING) { "not_embedding_model:${params.model.modelId}" }
+        val embeddings = inferenceManager.withLease(LocalInferenceWorkload.EMBEDDING, installed.id) {
             embedder.embed(installed, input)
         }
+        return EmbeddingGenerationResult(params.model.modelId, embeddings)
     }
 
     private suspend fun requireInstalled(params: TextGenerationParams): InstalledLocalModel {
@@ -260,7 +245,7 @@ class LiteRtProvider(
             .mapNotNull { toLiteMessage(model, it) }
 
         val sampler = SamplerConfig(
-            model.config.topK ?: params.topK ?: model.defaultConfig.topK,
+            model.config.topK ?: model.defaultConfig.topK,
             (model.config.topP ?: params.topP ?: model.defaultConfig.topP).toDouble(),
             (model.config.temperature ?: params.temperature ?: model.defaultConfig.temperature).toDouble(),
             0,
@@ -295,8 +280,8 @@ class LiteRtProvider(
                     responses.add(Content.ToolResponse(result.toolName, result.content.toString()))
                     if (model.supportsImage) {
                         val activeImages = result.inspectedImages.filter { it.url.isNotBlank() }
-                        activeImages.forEachIndexed { imgIdx, img ->
-                            val provenance = me.rerere.ai.ui.buildToolImageProvenanceText(result, imgIdx + 1, img)
+                        activeImages.forEachIndexed { _, img ->
+                            val provenance = img.title ?: img.sourceUrl ?: result.toolName
                             LiteRtMedia.readBytes(context, img.url)?.let { bytes ->
                                 responses.add(Content.Text(provenance))
                                 responses.add(Content.ImageBytes(bytes))

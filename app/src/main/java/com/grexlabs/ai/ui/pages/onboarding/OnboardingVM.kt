@@ -194,6 +194,7 @@ class OnboardingVM(
             is ProviderSetting.Claude -> provider.copy(apiKey = apiKey)
             is ProviderSetting.ComfyUI -> provider
             is ProviderSetting.LiteRtLocal -> provider
+            is ProviderSetting.ChatGPT, is ProviderSetting.Grok, is ProviderSetting.Account -> provider
 
             is ProviderSetting.DrawFreeAai -> provider
         }

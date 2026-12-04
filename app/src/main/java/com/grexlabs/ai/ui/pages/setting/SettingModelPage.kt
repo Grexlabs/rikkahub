@@ -967,6 +967,7 @@ private fun HelperReasoningSettings(
         ReasoningLevel.LOW -> stringResource(R.string.reasoning_light)
         ReasoningLevel.MEDIUM -> stringResource(R.string.reasoning_medium)
         ReasoningLevel.HIGH -> stringResource(R.string.reasoning_heavy)
+        ReasoningLevel.XHIGH -> stringResource(R.string.reasoning_xhigh)
         ReasoningLevel.MAX -> "Max"
     }
 
@@ -976,6 +977,7 @@ private fun HelperReasoningSettings(
         ReasoningLevel.LOW -> stringResource(R.string.reasoning_light_desc)
         ReasoningLevel.MEDIUM -> stringResource(R.string.reasoning_medium_desc)
         ReasoningLevel.HIGH -> stringResource(R.string.reasoning_heavy_desc)
+        ReasoningLevel.XHIGH -> stringResource(R.string.reasoning_xhigh)
         ReasoningLevel.MAX -> "Maximum reasoning effort"
     }
 

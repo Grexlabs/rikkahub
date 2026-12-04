@@ -60,6 +60,8 @@ val viewModelModule = module {
             providerManager = get(),
             appStorageRepository = get(),
             embeddingService = get(),
+            workspaceRepository = get(),
+            skillManager = get(),
         )
     }
     viewModel<MemoryFileVM> {

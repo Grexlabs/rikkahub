@@ -91,7 +91,7 @@ fun SettingMediaProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     var expanded by rememberSaveable { mutableStateOf(true) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
-    val onSave = {
+    val onSave: () -> Unit = {
         // 没填模型 ID 的行不保存
         val saved = draft.copyProvider(models = draft.models.filter { it.modelId.isNotBlank() })
         vm.updateSettings { latest ->
@@ -107,7 +107,7 @@ fun SettingMediaProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
             type = ToastType.Success
         )
     }
-    val onDelete = {
+    val onDelete: () -> Unit = {
         vm.updateSettings { latest ->
             latest.copy(mediaGenerationProviders = latest.mediaGenerationProviders.filter { it.id != id })
         }

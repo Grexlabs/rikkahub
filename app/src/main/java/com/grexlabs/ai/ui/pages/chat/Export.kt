@@ -795,7 +795,7 @@ private fun ExportHeader(conversation: Conversation) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Image(
-                painter = painterResource(id = R.mipmap.ic_launcher_lastchat_foreground),
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
                 contentDescription = stringResource(R.string.a11y_logo),
                 modifier = Modifier.size(44.dp)
             )

@@ -16,6 +16,8 @@ class ShareHandlerVM(
     val settings = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, Settings.dummy())
 
+    suspend fun selectAssistant(assistantId: Uuid) = updateAssistant(assistantId)
+
     suspend fun updateAssistant(assistantId: Uuid) {
         settingsStore.selectAssistant(assistantId)
     }

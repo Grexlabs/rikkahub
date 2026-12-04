@@ -50,7 +50,7 @@ class BackupVM(
         initialValue = Settings.dummy()
     )
 
-    val localBackupItems = MutableStateFlow(WebDavConfig.BackupItem.entries)
+    val localBackupItems = MutableStateFlow<List<WebDavConfig.BackupItem>>(WebDavConfig.BackupItem.entries)
 
     fun updateLocalBackupItems(items: List<WebDavConfig.BackupItem>) {
         localBackupItems.value = items
@@ -251,6 +251,9 @@ class BackupVM(
             is ProviderSetting.Claude -> "claude|${provider.baseUrl}|${provider.apiKey}"
             is ProviderSetting.ComfyUI -> "comfyui|${provider.baseUrl}|${provider.workflowJson.hashCode()}"
             is ProviderSetting.LiteRtLocal -> "litert_local"
+            is ProviderSetting.ChatGPT -> "chatgpt|${provider.id}"
+            is ProviderSetting.Grok -> "grok|${provider.id}"
+            is ProviderSetting.Account -> "account|${provider.id}"
 
             is ProviderSetting.DrawFreeAai -> "draw_freeaai"
         }

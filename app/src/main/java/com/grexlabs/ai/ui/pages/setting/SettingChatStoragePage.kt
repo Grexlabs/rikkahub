@@ -384,7 +384,7 @@ fun SettingChatStoragePage(
                             onValueChange = { newValue ->
                                 vm.updateSettings(
                                     settings.copy(
-                                        chatStorage = settings.chatStorage.copy(imageMaxLongEdgePx = newValue)
+                                        chatStorage = settings.chatStorage.copy(imageMaxLongEdgePx = newValue ?: 0)
                                     )
                                 )
                             }

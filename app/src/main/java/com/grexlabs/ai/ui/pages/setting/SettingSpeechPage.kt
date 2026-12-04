@@ -443,6 +443,8 @@ private val TTSProviderSetting.typeName: String
         is TTSProviderSetting.MiMo -> "MiMo"
         is TTSProviderSetting.Step -> "Step"
         is TTSProviderSetting.ElevenLabs -> "ElevenLabs"
+        is TTSProviderSetting.Cartesia -> "Cartesia"
+        is TTSProviderSetting.PlayHT -> "PlayHT"
         is TTSProviderSetting.FishAudio -> "Fish Audio"
         is TTSProviderSetting.Volcengine -> "火山引擎"
         is TTSProviderSetting.DeepSeek -> "DeepSeek"

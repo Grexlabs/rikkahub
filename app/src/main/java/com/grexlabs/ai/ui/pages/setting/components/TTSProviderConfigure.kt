@@ -143,7 +143,13 @@ fun TTSProviderConfigure(
             is TTSProviderSetting.SystemTTS -> SystemTTSConfiguration(setting, showVoiceFields, onValueChange)
             is TTSProviderSetting.Cartesia,
             is TTSProviderSetting.FishAudio,
-            is TTSProviderSetting.PlayHT -> {
+            is TTSProviderSetting.PlayHT,
+            is TTSProviderSetting.DeepSeek,
+            is TTSProviderSetting.Groq,
+            is TTSProviderSetting.MiMo,
+            is TTSProviderSetting.Step,
+            is TTSProviderSetting.Volcengine,
+            is TTSProviderSetting.XAI -> {
                 // Not implemented yet
             }
         }

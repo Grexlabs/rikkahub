@@ -129,6 +129,8 @@ class AppToasterState {
         return show(message = message, type = type, duration = duration.inWholeMilliseconds, action = action)
     }
 
+    fun showProgress(message: String): Toast = show(message = message, duration = Long.MAX_VALUE)
+
     fun show(toast: Toast) {
         _toasts.add(toast)
         trimOldestIfNeeded()

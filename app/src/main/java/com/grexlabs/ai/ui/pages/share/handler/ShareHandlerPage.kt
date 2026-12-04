@@ -33,8 +33,8 @@ import com.grexlabs.ai.R
 import com.grexlabs.ai.ui.components.ui.DocumentChip
 import com.grexlabs.ai.ui.context.LocalNavController
 import com.grexlabs.ai.utils.base64Encode
-import com.grexlabs.ai.data.files.FileUtils.getFileNameFromUri
-import com.grexlabs.ai.data.files.FileUtils.getFileMimeType
+import com.grexlabs.ai.utils.getFileNameFromUri
+import com.grexlabs.ai.utils.getFileMimeType
 import com.grexlabs.ai.utils.navigateToChatPage
 import com.grexlabs.ai.utils.plus
 import org.koin.androidx.compose.koinViewModel

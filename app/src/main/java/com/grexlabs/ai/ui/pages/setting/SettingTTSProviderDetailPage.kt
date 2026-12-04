@@ -1065,7 +1065,13 @@ private fun providerPresetVoices(provider: TTSProviderSetting): List<TTSVoice> {
         is TTSProviderSetting.SystemTTS -> emptyList()
         is TTSProviderSetting.Cartesia,
         is TTSProviderSetting.FishAudio,
-        is TTSProviderSetting.PlayHT -> emptyList()
+        is TTSProviderSetting.PlayHT,
+        is TTSProviderSetting.DeepSeek,
+        is TTSProviderSetting.Groq,
+        is TTSProviderSetting.MiMo,
+        is TTSProviderSetting.Step,
+        is TTSProviderSetting.Volcengine,
+        is TTSProviderSetting.XAI -> emptyList()
     }
 }
 
@@ -1121,7 +1127,13 @@ private fun manualVoiceForProvider(
 
         is TTSProviderSetting.Cartesia,
         is TTSProviderSetting.FishAudio,
-        is TTSProviderSetting.PlayHT -> TTSVoice(
+        is TTSProviderSetting.PlayHT,
+        is TTSProviderSetting.DeepSeek,
+        is TTSProviderSetting.Groq,
+        is TTSProviderSetting.MiMo,
+        is TTSProviderSetting.Step,
+        is TTSProviderSetting.Volcengine,
+        is TTSProviderSetting.XAI -> TTSVoice(
             name = displayName,
             providerVoiceId = trimmedVoiceId,
         )

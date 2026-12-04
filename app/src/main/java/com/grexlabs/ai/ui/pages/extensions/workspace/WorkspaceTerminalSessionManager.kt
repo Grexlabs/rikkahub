@@ -3,6 +3,7 @@ package com.grexlabs.ai.ui.pages.extensions.workspace
 import android.content.Context
 import android.util.Log
 import com.termux.terminal.TerminalSession
+import com.termux.terminal.LocalPtyTransport
 import com.termux.terminal.TerminalTransport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -170,15 +171,10 @@ class WorkspaceTerminalSessionManager internal constructor(
         val tabNumber = currentState(root).nextTabNumber
         val client = WorkspaceTerminalSessionClient(
             context = appContext,
-            onTitleUpdated = { title -> updateTitle(root, tabId, title) },
             onFinished = { markFinished(root = root, tabId = tabId) },
         )
         val result = runCatching {
-            createWorkspaceTerminalSession(
-                transport = terminalTransport(workspace),
-                root = root,
-                client = client,
-            )
+            TerminalSession(terminalTransport(workspace), 2_000, client)
         }.onFailure { error ->
             Log.e(TAG, "Failed to create terminal for workspace $root", error)
         }
@@ -222,12 +218,17 @@ class WorkspaceTerminalSessionManager internal constructor(
                 workspaceRepository.openSshShell(workspace, columns, rows)
             }
         } else {
-            workspaceManager.terminalLaunch(
+            val launch = workspaceManager.terminalLaunch(
                 root = workspace.root,
                 shellCompatibilityMode = workspace.shellCompatibilityMode,
                 extraMounts = workspace.extraBindMounts(),
-            )?.toTransport()
-                ?: error("Interactive terminal is not supported")
+            ) ?: error("Interactive terminal is not supported")
+            LocalPtyTransport(
+                launch.executable,
+                launch.cwd,
+                launch.args.toTypedArray(),
+                launch.env.toTypedArray(),
+            )
         }
 
     private fun updateTitle(root: String, tabId: Long, title: String?) {

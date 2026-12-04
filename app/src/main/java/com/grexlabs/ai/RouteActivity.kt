@@ -1293,7 +1293,7 @@ class RouteActivity : ComponentActivity() {
 
                         composable<Screen.SettingSearchDetail> { backStackEntry ->
                             val route = backStackEntry.toRoute<Screen.SettingSearchDetail>()
-                            SettingSearchDetailPage(id = Uuid.parse(route.serviceId))
+                            SettingSearchDetailPage(serviceId = Uuid.parse(route.serviceId))
                         }
 
                         composable<Screen.SettingSpeech> {

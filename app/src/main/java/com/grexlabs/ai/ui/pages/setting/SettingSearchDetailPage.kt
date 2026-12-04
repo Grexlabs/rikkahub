@@ -198,6 +198,8 @@ private fun SearchServiceOptionsEditor(
         is SearchServiceOptions.OllamaOptions -> {
             OllamaOptions(options) { onUpdateOptions(it) }
         }
+        is SearchServiceOptions.KeylessOptions -> {}
+        is SearchServiceOptions.NanoGPTOptions -> {}
         is SearchServiceOptions.PerplexityOptions -> {
             PerplexityOptions(options) { onUpdateOptions(it) }
         }

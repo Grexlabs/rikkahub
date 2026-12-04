@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -511,7 +513,7 @@ private fun McpPickerListItem(
         shapes = shapes,
         leadingContent = {
             Icon(
-                imageVector = androidx.compose.material.icons.Icons.Rounded.Extension,
+                imageVector = Icons.Rounded.Extension,
                 contentDescription = null,
             )
         },

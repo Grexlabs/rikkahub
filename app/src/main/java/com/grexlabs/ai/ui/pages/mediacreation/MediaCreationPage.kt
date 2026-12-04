@@ -71,7 +71,7 @@ import androidx.paging.compose.itemKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.rerere.ui.toast.ToastType
-import me.rerere.ui.toast.ToasterState
+import com.grexlabs.ai.ui.components.ui.AppToasterState
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.CheckList
@@ -491,7 +491,7 @@ private fun MediaCreationSelectionBar(
 }
 
 /** 把选中各项当前显示的版本的产出逐个存进相册，一个失败不影响其余的。 */
-private suspend fun saveSelected(context: Context, toaster: ToasterState, vm: MediaCreationVM) {
+private suspend fun saveSelected(context: Context, toaster: AppToasterState, vm: MediaCreationVM) {
     val outputs = vm.getSelectedOutputs()
     if (outputs.isEmpty()) {
         toaster.show(context.getString(R.string.media_creation_page_nothing_to_save), type = ToastType.Info)

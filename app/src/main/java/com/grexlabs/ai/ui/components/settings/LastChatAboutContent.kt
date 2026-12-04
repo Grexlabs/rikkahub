@@ -36,9 +36,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.grexlabs.ai.ui.core.generated.resources.Res
-import com.grexlabs.ai.ui.core.generated.resources.ic_launcher_lastchat_foreground
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.res.painterResource
+import com.grexlabs.ai.R
 
 /** Android's production About-page body, shared without platform runtime dependencies. */
 @Composable
@@ -63,7 +62,7 @@ fun LastChatAboutContent(
     ) {
         Spacer(Modifier.height(32.dp))
         Image(
-            painter = painterResource(Res.drawable.ic_launcher_lastchat_foreground),
+            painter = painterResource(R.drawable.ic_launcher_foreground),
             contentDescription = null,
             modifier = Modifier.size(240.dp),
         )

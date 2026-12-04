@@ -43,7 +43,6 @@ import coil3.compose.AsyncImage
 import com.grexlabs.ai.R
 import com.grexlabs.ai.data.model.Avatar
 import com.grexlabs.ai.ui.hooks.rememberAvatarShape
-import com.grexlabs.ai.data.files.FilesManager.createChatFilesByContents
 
 @Composable
 fun TextAvatar(

@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.grexlabs.ai.ui.modifier.fadeEdges
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -196,7 +197,7 @@ internal fun ChatListPreview(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .topFadingEdge(listTop)
+                .fadeEdges(topProgress = 1f, fadeHeight = with(androidx.compose.ui.platform.LocalDensity.current) { listTop.toPx() })
                 .hazeSource(state = hazeState),
         ) {
             if (loaded && filtered.isEmpty()) {

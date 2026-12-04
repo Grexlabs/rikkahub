@@ -671,8 +671,8 @@ object ChatboxImporter {
         is ProviderSetting.OpenAI -> "openai|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
         is ProviderSetting.Google -> "google|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
         is ProviderSetting.Claude -> "claude|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
-        is ProviderSetting.ChatGPT -> "chatgpt|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
-        is ProviderSetting.Grok -> "grok|${provider.baseUrl.trimEnd('/')}|${provider.apiKey}"
+        is ProviderSetting.ChatGPT -> "chatgpt|${provider.id}"
+        is ProviderSetting.Grok -> "grok|${provider.id}"
         // 账号型提供商不会从外部导入，只按 id 区分
         is ProviderSetting.Account -> "account|${provider.id}"
         else -> provider.id.toString()
@@ -684,6 +684,10 @@ object ChatboxImporter {
         is ProviderSetting.Claude -> "claude"
         is ProviderSetting.ChatGPT -> "chatgpt"
         is ProviderSetting.Grok -> "grok"
+        is ProviderSetting.ComfyUI -> "comfyui"
+        is ProviderSetting.LiteRtLocal -> "litert_local"
+        is ProviderSetting.DrawFreeAai -> "draw_freeaai"
+        is ProviderSetting.Account -> "account"
     }
 
     private fun String.toMessageRole(): MessageRole? = when (this) {

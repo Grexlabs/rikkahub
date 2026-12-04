@@ -380,7 +380,7 @@ private fun resolveWorkspaceTerminalLaunch(
     }
 }
 
-private fun Context.activeDnsServers(): List<String> {
+internal fun Context.activeDnsServers(): List<String> {
     val connectivityManager =
         getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return emptyList()
     val network = connectivityManager.activeNetwork ?: return emptyList()

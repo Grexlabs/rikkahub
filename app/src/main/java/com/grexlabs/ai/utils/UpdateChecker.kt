@@ -71,7 +71,7 @@ class UpdateChecker(
         initialValue = UiState.Loading,
     )
 
-    suspend fun checkUpdate(): Flow<UiState<UpdateInfo>> = flow {
+    fun checkUpdate(): Flow<UiState<UpdateInfo>> = flow {
         emit(UiState.Loading)
         emit(
             UiState.Success(

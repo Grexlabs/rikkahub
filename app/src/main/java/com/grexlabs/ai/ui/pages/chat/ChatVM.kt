@@ -95,6 +95,10 @@ class ChatVM(
         .distinctUntilChanged()
         .flatMapLatest(memoryRepository::getCombinedMemoriesFlow)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val messageQueue = chatService.getInboxFlow(_conversationId)
+    val voiceSession = VoiceSessionController(viewModelScope, context::getString) { text ->
+        chatService.enqueueVoiceMessage(_conversationId, text)
+    }
     val contextUsage: StateFlow<ContextUsageBreakdown?> = chatService.contextUsage
         .map { usageByConversation -> usageByConversation[_conversationId] }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

@@ -106,7 +106,6 @@ class ChatDrawerVM(
                                         ConversationListItem.DateHeader(
                                             date = afterDate,
                                             label = getDateLabel(afterDate),
-                                            sortOrder = sortOrder,
                                         )
                                     }
                                 }

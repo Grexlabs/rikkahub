@@ -1376,7 +1376,6 @@ private fun OcrDetails(entry: TimelineEntry.Ocr) {
         when (entry.source) {
             me.rerere.ai.ui.UIMessageAnnotation.OcrActivity.Source.IMAGE -> R.string.activity_timeline_ocr_source_image
             me.rerere.ai.ui.UIMessageAnnotation.OcrActivity.Source.PDF -> R.string.activity_timeline_ocr_source_pdf
-            else -> {}
         }
     )
 

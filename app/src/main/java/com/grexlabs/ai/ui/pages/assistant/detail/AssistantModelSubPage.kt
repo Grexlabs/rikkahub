@@ -306,6 +306,7 @@ fun AssistantModelSubPage(
                     ReasoningLevel.LOW -> stringResource(R.string.reasoning_light)
                     ReasoningLevel.MEDIUM -> stringResource(R.string.reasoning_medium)
                     ReasoningLevel.HIGH -> stringResource(R.string.reasoning_heavy)
+                    ReasoningLevel.XHIGH -> stringResource(R.string.reasoning_xhigh)
                     ReasoningLevel.MAX -> "Max"
                 },
                 trailing = {

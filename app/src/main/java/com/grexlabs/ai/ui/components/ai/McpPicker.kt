@@ -175,6 +175,7 @@ fun McpPicker(
     assistant: Assistant,
     servers: List<McpServerConfig>,
     modifier: Modifier = Modifier,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp),
     onUpdateAssistant: (Assistant) -> Unit
 ) {
     val mcpManager = koinInject<McpManager>()
@@ -184,6 +185,7 @@ fun McpPicker(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = contentPadding,
     ) {
         itemsIndexed(
             items = availableServers,

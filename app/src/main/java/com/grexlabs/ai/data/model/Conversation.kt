@@ -136,31 +136,7 @@ data class Conversation(
     }
 }
 
-@Serializable
-data class MessageNode(
-    val id: Uuid = Uuid.random(),
-    val messages: List<UIMessage>,
-    val selectIndex: Int = 0,
-    @Transient
-    val isFavorite: Boolean = false,
-) {
-    val currentMessage get() = if (messages.isEmpty() || selectIndex !in messages.indices) {
-        throw IllegalStateException(
-            "MessageNode has no valid current message: messages.size=${messages.size}, selectIndex=$selectIndex"
-        )
-    } else {
-        messages[selectIndex]
-    }
-
-    val role get() = messages.firstOrNull()?.role ?: MessageRole.USER
-
-    companion object {
-        fun of(message: UIMessage) = MessageNode(
-            messages = listOf(message),
-            selectIndex = 0
-        )
-    }
-}
+typealias MessageNode = me.rerere.ai.ui.MessageNode
 
 /**
  * 最近一次回复结束时的上下文占用（token），取不到时返回 null。

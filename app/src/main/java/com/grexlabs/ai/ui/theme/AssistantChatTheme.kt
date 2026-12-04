@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
-import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
@@ -283,24 +282,42 @@ private fun extractCandidatesFromBitmap(
         bitmap.recycle()
     }
 
-    val palette = Palette.from(scaled).generate()
+    val width = scaled.width
+    val height = scaled.height
+    val pixels = IntArray(width * height)
+    scaled.getPixels(pixels, 0, width, 0, 0, width, height)
     scaled.recycle()
 
-    // Ordered swatch priority – first non-null becomes candidate 0 (the default).
-    // Remaining distinct swatches fill slots 1-5.
-    val swatchesInPriority = listOfNotNull(
-        palette.dominantSwatch,
-        palette.mutedSwatch,
-        palette.vibrantSwatch,
-        palette.lightMutedSwatch,
-        palette.lightVibrantSwatch,
-        palette.darkMutedSwatch,
-        palette.darkVibrantSwatch
-    )
+    // Quantize pixels into 4-bit RGB buckets and keep the most frequent ones.
+    val buckets = HashMap<Int, LongArray>()
+    for (pixel in pixels) {
+        if (android.graphics.Color.alpha(pixel) < 16) continue
+        val r = (pixel shr 16) and 0xFF
+        val g = (pixel shr 8) and 0xFF
+        val b = pixel and 0xFF
+        val key = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (b shr 4)
+        val sums = buckets.getOrPut(key) { LongArray(4) }
+        sums[0]++
+        sums[1] += r.toLong()
+        sums[2] += g.toLong()
+        sums[3] += b.toLong()
+    }
+
+    val swatchesInPriority = buckets.values
+        .sortedByDescending { it[0] }
+        .take(12)
+        .map { sums ->
+            val count = sums[0].coerceAtLeast(1)
+            Color(
+                red = (sums[1].toFloat() / count) / 255f,
+                green = (sums[2].toFloat() / count) / 255f,
+                blue = (sums[3].toFloat() / count) / 255f,
+            )
+        }
 
     if (swatchesInPriority.isEmpty()) return emptyList()
 
-    val normalized = swatchesInPriority.map { swatch -> normalizeSeedColor(Color(swatch.rgb)) }
+    val normalized = swatchesInPriority.map { color -> normalizeSeedColor(color) }
 
     // Keep first (default), then pick those that are visually distinct.
     val result = mutableListOf(normalized.first())

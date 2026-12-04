@@ -873,7 +873,9 @@ private fun McpServerItem(
                                 McpStatus.Idle -> Icon(Icons.Rounded.Extension, null)
                                 McpStatus.Connecting -> CircularProgressIndicator(modifier = Modifier.size(24.dp))
                                 McpStatus.Connected -> Icon(Icons.Rounded.Extension, null)
+                                is McpStatus.Reconnecting -> CircularProgressIndicator(modifier = Modifier.size(24.dp))
                                 is McpStatus.Error -> Icon(Icons.Rounded.ErrorOutline, null)
+                                else -> Icon(Icons.Rounded.Extension, null)
                             }
                         }
                     )

@@ -59,6 +59,12 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import com.grexlabs.ai.ui.components.ui.HapticSwitch
+import com.grexlabs.ai.ui.components.ui.CardGroup
+import com.grexlabs.ai.ui.components.ui.CardGroupIcon
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.UserCircle
+import me.rerere.hugeicons.stroke.Logout03
+import me.rerere.hugeicons.stroke.Login03
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -173,6 +179,8 @@ fun ProviderConfigure(
                             is ProviderSetting.ComfyUI -> provider.copy(enabled = enabled)
                             is ProviderSetting.LiteRtLocal -> provider.copy(enabled = enabled)
 
+                            is ProviderSetting.ChatGPT -> provider.copy(enabled = enabled)
+                            is ProviderSetting.Grok -> provider.copy(enabled = enabled)
                             is ProviderSetting.DrawFreeAai -> provider.copy(enabled = enabled)
                         }
                         onEdit(updated)
@@ -226,6 +234,8 @@ fun ProviderConfigure(
                         is ProviderSetting.ComfyUI -> provider.copy(name = newName)
                         is ProviderSetting.LiteRtLocal -> provider.copy(name = newName)
 
+                        is ProviderSetting.ChatGPT -> provider.copy(name = newName)
+                        is ProviderSetting.Grok -> provider.copy(name = newName)
                         is ProviderSetting.DrawFreeAai -> provider.copy(name = newName)
                     }
                     onEdit(updated)
@@ -257,10 +267,76 @@ fun ProviderConfigure(
 
             is ProviderSetting.LiteRtLocal -> Unit // configured via the dedicated on-device screen
 
+            is ProviderSetting.ChatGPT -> {
+                ProviderConfigureAccount(
+                    provider = provider,
+                    serviceName = "ChatGPT",
+                    disclaimer = stringResource(R.string.setting_provider_page_chatgpt_disclaimer),
+                )
+            }
+
+            is ProviderSetting.Grok -> {
+                ProviderConfigureAccount(
+                    provider = provider,
+                    serviceName = "Grok",
+                    disclaimer = stringResource(R.string.setting_provider_page_grok_disclaimer),
+                )
+            }
 
             is ProviderSetting.DrawFreeAai -> Unit // configured via the dedicated on-device screen
         }
     }
+}
+
+
+@Composable
+private fun ColumnScope.ProviderConfigureAccount(
+    provider: ProviderSetting.Account,
+    serviceName: String,
+    disclaimer: String,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val accountManager = org.koin.compose.koinInject<com.grexlabs.ai.data.ai.account.ProviderAccountManager>()
+    val loginStatus by accountManager.loginStatus.collectAsStateWithLifecycle()
+    val status = loginStatus[provider.id]
+    val credential = provider.credential
+
+    CardGroup(title = { Text(serviceName) }) {
+        if (credential != null) {
+            item(
+                leadingContent = { CardGroupIcon(HugeIcons.UserCircle) },
+                headlineContent = { Text(credential.email ?: serviceName) },
+            )
+            item(
+                onClick = { scope.launch { accountManager.logout(provider.id) } },
+                leadingContent = {
+                    CardGroupIcon(
+                        icon = HugeIcons.Logout03,
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                },
+                headlineContent = { Text(stringResource(R.string.setting_provider_page_sign_out)) },
+            )
+        } else {
+            item(
+                onClick = { accountManager.startLogin(provider.id, context) },
+                leadingContent = { CardGroupIcon(HugeIcons.Login03) },
+                supportingContent = (status as? com.grexlabs.ai.data.ai.account.AccountLoginStatus.Failed)?.let { failed ->
+                    { Text(failed.message, color = MaterialTheme.colorScheme.error) }
+                },
+                headlineContent = { Text(stringResource(R.string.setting_provider_page_sign_in_with, serviceName)) },
+            )
+        }
+    }
+
+    Text(
+        text = disclaimer,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
 }
 
 @Composable
@@ -373,6 +449,8 @@ fun ProviderSetting.convertTo(type: KClass<out ProviderSetting>): ProviderSettin
         is ProviderSetting.ComfyUI -> ""
         is ProviderSetting.LiteRtLocal -> ""
 
+        is ProviderSetting.ChatGPT -> ""
+        is ProviderSetting.Grok -> ""
         is ProviderSetting.DrawFreeAai -> ""
     }
 

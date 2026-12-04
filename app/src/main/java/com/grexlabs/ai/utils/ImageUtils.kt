@@ -23,6 +23,28 @@ import java.io.File
  */
 object ImageUtils {
 
+    fun copyImageToInternalStorage(
+        context: Context,
+        sourceUri: Uri,
+        fileName: String
+    ): Uri? {
+        return runCatching {
+            val iconDir = File(context.filesDir, "custom_icons")
+            if (!iconDir.exists()) {
+                iconDir.mkdirs()
+            }
+            val destFile = File(iconDir, fileName)
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                destFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            Uri.fromFile(destFile)
+        }.onFailure {
+            it.printStackTrace()
+        }.getOrNull()
+    }
+
     /**
      * 优化的图片加载方法，避免OOM
      * 1. 先获取图片尺寸

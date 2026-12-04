@@ -82,6 +82,7 @@ import com.grexlabs.ai.utils.JsonInstantPretty
 import com.grexlabs.ai.utils.jsonPrimitiveOrNull
 import com.grexlabs.ai.utils.downloadFileToSystem
 import org.koin.compose.koinInject
+import me.rerere.ai.ui.UIMessagePart
 
 @Composable
 fun ChatMessageServerToolStep(tool: UIMessagePart.ServerTool) {
