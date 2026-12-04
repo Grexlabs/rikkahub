@@ -271,8 +271,63 @@ val dataSourceModule = module {
         )
     }
 
+    // On-device (LiteRT-LM) provider stack
+    single { me.rerere.locallm.LocalModelStore(get()) }
+    single { me.rerere.locallm.LiteRtCatalog(get()) }
+    single {
+        me.rerere.locallm.ModelInstall(
+            context = get(),
+            huggingFaceTokenProvider = { get<com.grexlabs.ai.data.datastore.SecretKeyManager>().getHuggingFaceToken() },
+        )
+    }
+    single {
+        me.rerere.locallm.LocalDownloadManager(
+            context = get(),
+            install = get(),
+            store = get(),
+            catalog = get(),
+        )
+    }
+    single { me.rerere.locallm.LiteRtRuntime(context = get(), store = get()) }
+    single { me.rerere.locallm.LiteRtEmbedder(context = get()) }
+    single<me.rerere.common.inference.LocalInferenceManager> {
+        com.grexlabs.ai.data.ai.local.AndroidLocalInferenceManager(
+            liteRtRuntime = get(),
+            embedder = get(),
+            speechRuntime = get(),
+        )
+    }
+    single {
+        me.rerere.locallm.litert.LiteRtProvider(
+            context = get(),
+            runtime = get(),
+            store = get(),
+            embedder = get(),
+            inferenceManager = get(),
+        )
+    }
+
+    // On-device speech recognition (sherpa-onnx) stack
+    single { me.rerere.asr.local.SherpaModelStore(get()) }
+    single { me.rerere.asr.local.SherpaCatalog(get()) }
+    single { me.rerere.asr.local.SherpaModelInstall(get()) }
+    single {
+        me.rerere.asr.local.SherpaDownloadManager(
+            context = get(),
+            install = get(),
+            store = get(),
+        )
+    }
+    single { me.rerere.asr.local.SherpaSttRuntime() }
+
     single {
         ProviderManager(client = get(), context = get(), accountCredentials = get<ProviderAccountManager>())
+            .apply {
+                registerProvider(
+                    me.rerere.locallm.litert.LiteRtProvider.NAME,
+                    get<me.rerere.locallm.litert.LiteRtProvider>(),
+                )
+            }
     }
 
     single { BackupManager(context = get(), database = get(), settingsStore = get(), json = get()) }
