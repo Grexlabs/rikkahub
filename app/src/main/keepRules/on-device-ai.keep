@@ -1,0 +1,5 @@
+# AI Edge RAG generated protobuf classes reference annotation types that are not
+# present in protobuf-javalite. The RAG native runtimes are not shipped in the
+# size-constrained build, so these references are safe to ignore.
+-dontwarn com.google.ai.edge.localagents.**
+-dontwarn com.google.protobuf.**
