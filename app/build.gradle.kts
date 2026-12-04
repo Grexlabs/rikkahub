@@ -381,6 +381,7 @@ dependencies {
     implementation(libs.localagents.rag) {
         exclude(group = "org.json", module = "json")
     }
+    implementation(libs.protobuf.javalite)
 
     // jmDNS (mDNS/Bonjour for .local hostname)
     implementation(libs.jmdns)
