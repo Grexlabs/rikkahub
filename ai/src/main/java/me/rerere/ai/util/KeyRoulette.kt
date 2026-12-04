@@ -13,7 +13,7 @@ data class KeyHealth(
 interface KeyRoulette {
     fun next(keys: String, providerId: String = ""): String
 
-    fun getKeyHealth(keyId: String): KeyHealth = KeyHealth()
+    fun getKeyHealth(keyId: Any): KeyHealth = KeyHealth()
 
     companion object {
         fun default(): KeyRoulette = DefaultKeyRoulette()

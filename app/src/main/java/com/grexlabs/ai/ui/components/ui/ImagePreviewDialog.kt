@@ -80,10 +80,10 @@ fun ImagePreviewDialog(
                                 val imgUrl = images[state.currentPage]
                                 filesManager.saveMessageImage(context, imgUrl)
                             }.onSuccess {
-                                saving.dismiss()
+                                toaster.dismiss(saving)
                                 toaster.show(message = resources.getString(R.string.image_preview_saved), type = ToastType.Success)
                             }.onFailure {
-                                saving.dismiss()
+                                toaster.dismiss(saving)
                                 it.printStackTrace()
                                 toaster.show(
                                     message = it.toString(),

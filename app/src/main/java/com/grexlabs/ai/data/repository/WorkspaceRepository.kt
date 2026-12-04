@@ -599,7 +599,7 @@ class WorkspaceRepository(
     // ---- lastchat UI compatibility shims ----
     suspend fun findByNameOrCreateDefault(): WorkspaceEntity? {
         val first = try {
-            dao.listFlow().firstOrNull()
+            dao.listFlow().firstOrNull()?.firstOrNull()
         } catch (e: Exception) { null }
         return first ?: create("default")
     }
